@@ -101,6 +101,10 @@ model Account {
   locale         String        @default("en")
   lowBalanceMicros BigInt      @default(0)
   termsAcceptedAt DateTime?
+  /// True until the first paid top-up: sends are limited to the owner's verified number.
+  testCreditOnly Boolean       @default(true)
+  notifyPrefs    Json          @default("{\"lowBalanceSms\":true,\"lowBalanceEmail\":true}")
+  lastLowBalanceAlertAt DateTime?
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
 
@@ -546,6 +550,9 @@ model Campaign {
   senderName    String?
   messageType   MessageType
   addOptOut     Boolean        @default(false)
+  locale        String         @default("en")
+  expandedAt    DateTime?
+  pausedAt      DateTime?
   encoding      String
   segments      Int
   scheduledAt   DateTime?

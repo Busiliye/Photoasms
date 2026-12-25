@@ -1,0 +1,24 @@
+# Decisions
+
+Defaults from the master prompt (section 5). Change any of them here and in the code/settings.
+
+| ID | Decision | Where it lives |
+|---|---|---|
+| D1 | All money is integer micro-units (BigInt, 1 unit = 1,000,000 micros) with a currency on every amount. TZS and USD are never added together. | `packages/core/src/money.ts` |
+| D2 | Payments: `PaymentProvider` interface, full `MockPayment`, one real adapter for AzamPay (sandbox by env). Manual bank transfers need finance approval. | `packages/providers/src/payments` |
+| D3 | Refunds: messages rejected before submission or failed because of a provider/route error are refunded; messages accepted by the provider that later fail delivery are not. Platform setting `refund_policy`. | `packages/services/src/settings.ts` |
+| D4 | Prices exclude VAT; invoices add VAT from setting `vat_rate_bp` (default 1800 = 18%, confirm with your accountant). | settings |
+| D5 | SMS: `SmsProvider` interface, full `MockProvider`, one real adapter for Africa's Talking (sandbox/live by env). Routing table supports more providers. | `packages/providers/src/sms` |
+| D6 | Hosting: one Linux VPS, Docker Compose, Caddy for automatic HTTPS. | `docker-compose.yml`, `Caddyfile` |
+| D7 | Code lives in this git repository. | — |
+| D8 | Default shared sender ID: setting `default_sender_id` = "PHOTOASMS". | settings |
+| D9 | Email: `EmailProvider` interface with SMTP adapter and a log adapter; Mailpit in Docker Compose for local testing. | `packages/providers/src/email` |
+
+## Build-time decisions
+
+| ID | Decision | Why |
+|---|---|---|
+| B1 | Business logic lives in `packages/services`, shared by the web app (server actions/route handlers), the public API and the worker. | One implementation of every rule; the web UI and the API cannot drift apart. |
+| B2 | Volume tiers are chosen by the total number of segments in the order (campaign or API batch). | Simple, predictable for customers; can change to monthly volume later. |
+| B3 | Local development and CI run PostgreSQL 16 and Redis 7 directly when Docker is unavailable (this build environment has no Docker daemon). Docker files are kept for production. | Section 6 fallback rule. |
+| B4 | Tenant isolation is enforced in the service layer: every query is scoped by `accountId` taken from the authenticated session or API key, never from client input. Automated tests prove it. | Section 7. Row-level security as an extra backstop is listed in the roadmap because Prisma connection pooling needs per-transaction settings. |

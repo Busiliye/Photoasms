@@ -1,0 +1,38 @@
+{
+  "name": "photoasms",
+  "private": true,
+  "version": "0.1.0",
+  "description": "PHOTOASMS bulk SMS platform",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:unit": "vitest run --project unit",
+    "test:int": "vitest run --project integration",
+    "db:migrate": "pnpm --filter @photoasms/db migrate",
+    "db:generate": "pnpm --filter @photoasms/db generate",
+    "db:seed": "pnpm --filter @photoasms/db seed",
+    "dev:api": "pnpm --filter @photoasms/api dev",
+    "dev:worker": "pnpm --filter @photoasms/worker dev",
+    "dev:web": "pnpm --filter @photoasms/web dev",
+    "smoke": "tsx scripts/smoke.ts",
+    "load": "tsx scripts/load-test.ts",
+    "licenses": "tsx scripts/licenses.ts"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@types/node": "^22.20.8",
+    "eslint": "^9.39.5",
+    "globals": "^17.15.1",
+    "prettier": "^3.10.3",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.77.0",
+    "vitest": "^3.2.7"
+  }
+}

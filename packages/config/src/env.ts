@@ -1,0 +1,58 @@
+import { z } from 'zod';
+
+const bool = z
+  .string()
+  .optional()
+  .transform((v) => v === 'true' || v === '1');
+
+export const envSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'staging', 'production']).default('development'),
+  APP_URL: z.string().url().default('http://localhost:3000'),
+  API_URL: z.string().url().default('http://localhost:4000'),
+  DATABASE_URL: z.string().min(1).default('postgres://photoasms:photoasms@localhost:5432/photoasms'),
+  REDIS_URL: z.string().min(1).default('redis://localhost:6379'),
+  SESSION_SECRET: z.string().min(32).default('dev-only-session-secret-change-me-0000000000'),
+  ENCRYPTION_KEY: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/i, 'ENCRYPTION_KEY must be 64 hex chars (32 bytes)')
+    .default('0000000000000000000000000000000000000000000000000000000000000000'),
+  SMS_PROVIDER: z.enum(['mock', 'africastalking']).default('mock'),
+  AT_USERNAME: z.string().optional(),
+  AT_API_KEY: z.string().optional(),
+  AT_SANDBOX: bool,
+  PAYMENT_PROVIDER: z.enum(['mock', 'azampay']).default('mock'),
+  AZAMPAY_APP_NAME: z.string().optional(),
+  AZAMPAY_CLIENT_ID: z.string().optional(),
+  AZAMPAY_CLIENT_SECRET: z.string().optional(),
+  AZAMPAY_API_KEY: z.string().optional(),
+  AZAMPAY_SANDBOX: bool,
+  EMAIL_PROVIDER: z.enum(['smtp', 'log']).default('log'),
+  SMTP_URL: z.string().optional(),
+  EMAIL_FROM: z.string().default('PHOTOASMS <no-reply@photoasms.local>'),
+  STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
+  STORAGE_LOCAL_DIR: z.string().default('./storage'),
+  S3_ENDPOINT: z.string().optional(),
+  S3_BUCKET: z.string().optional(),
+  S3_ACCESS_KEY: z.string().optional(),
+  S3_SECRET_KEY: z.string().optional(),
+  ERROR_TRACKING_DSN: z.string().optional(),
+  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
+});
+
+export type Env = z.infer<typeof envSchema>;
+
+let cached: Env | undefined;
+
+/** Validates process.env once. In production, refuses insecure defaults. */
+export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
+  if (cached && source === process.env) return cached;
+  const env = envSchema.parse(source);
+  if (env.NODE_ENV === 'production') {
+    const problems: string[] = [];
+    if (env.SESSION_SECRET.startsWith('dev-only')) problems.push('SESSION_SECRET');
+    if (/^0+$/.test(env.ENCRYPTION_KEY)) problems.push('ENCRYPTION_KEY');
+    if (problems.length) throw new Error(`Insecure production config: set ${problems.join(', ')}`);
+  }
+  if (source === process.env) cached = env;
+  return env;
+}

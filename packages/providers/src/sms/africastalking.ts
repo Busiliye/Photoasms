@@ -14,11 +14,17 @@ export interface AfricasTalkingOptions {
   fetchImpl?: typeof fetch;
 }
 
+/**
+ * Per-recipient statusCode values (checked 2026-12 against AT's published list; VERIFY before go-live):
+ * 100 Processed, 101 Sent, 102 Queued, 401 RiskHold, 402 InvalidSenderId, 403 InvalidPhoneNumber,
+ * 405 InsufficientBalance (our AT account), 406 UserInBlacklist, 407 CouldNotRoute,
+ * 500 InternalServerError, 501 GatewayError, 502 RejectedByGateway.
+ */
 const SUBMIT_OK = new Set([100, 101, 102]);
-/** Submission codes that are temporary (retry): 500 internal, 501 gateway, 405 insufficient balance on our upstream account. */
+/** Temporary (retry with backoff): our AT balance ran out, internal or gateway errors. */
 const SUBMIT_TEMPORARY = new Set([405, 500, 501]);
-/** Codes where the failure is on the provider or route side (refundable under D3). */
-const SUBMIT_PROVIDER_FAULT = new Set([401, 405, 407, 500, 501, 502]);
+/** Provider or route side (refundable under D3). 403 and 406 are about the recipient and are not refunded. */
+const SUBMIT_PROVIDER_FAULT = new Set([401, 402, 405, 407, 500, 501, 502]);
 
 const DLR_FINAL: Record<string, DeliveryState> = {
   Success: 'delivered',
@@ -56,7 +62,9 @@ export class AfricasTalkingProvider implements SmsProvider {
     const results: SubmitResult[] = [];
     for (const msgs of groups.values()) {
       const first = msgs[0]!;
-      const form = new URLSearchParams({ username: this.opts.username, to: msgs.map((m) => m.to).join(','), message: first.body, from: first.from });
+      const form = new URLSearchParams({ username: this.opts.username, to: msgs.map((m) => m.to).join(','), message: first.body, bulkSMSMode: '1', enqueue: '1' });
+      // The sandbox does not use real sender IDs; live sends need an approved one.
+      if (!this.opts.sandbox && first.from) form.set('from', first.from);
       let json: { SMSMessageData?: { Recipients?: { number: string; statusCode: number; status: string; messageId: string; cost?: string }[] } };
       try {
         const res = await this.fetchImpl(`${this.base}/version1/messaging`, { method: 'POST', headers: this.headers(), body: form });

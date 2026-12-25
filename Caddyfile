@@ -1,0 +1,26 @@
+{
+	email {$ACME_EMAIL}
+}
+
+# Web app (customer + admin) with automatic HTTPS.
+{$DOMAIN} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+	reverse_proxy web:3000
+}
+
+# Public API, callbacks and signed file links.
+{$API_DOMAIN} {
+	encode zstd gzip
+	header -Server
+	# Production: restrict provider callbacks to the providers' published IPs (see GO_LIVE.md), e.g.
+	# @callbacks path /callbacks/*
+	# @notProvider not remote_ip 0.0.0.0/32
+	# respond @notProvider 403
+	reverse_proxy api:4000
+}

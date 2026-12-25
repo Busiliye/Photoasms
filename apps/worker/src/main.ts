@@ -8,9 +8,8 @@ import { createServer } from 'node:http';
 const env = loadEnv();
 const connection = redisConnection(env.REDIS_URL);
 const queue = new BullJobQueue(connection);
-let ctx: Ctx;
 // The mock SMS provider "calls back" with delivery reports; in the worker we hand them straight to the DLR handler.
-ctx = createContext({ env, queue, hooks: { onDlr: async (raw) => void (await messaging.handleDeliveryReport(ctx, raw).catch((e) => console.error('[dlr]', e))) } });
+const ctx: Ctx = createContext({ env, queue, hooks: { onDlr: async (raw) => void (await messaging.handleDeliveryReport(ctx, raw).catch((e) => console.error('[dlr]', e))) } });
 
 const CONCURRENCY: Record<QueueName, number> = { campaigns: 2, send: 8, dlr: 4, webhooks: 8, payments: 1, maintenance: 2 };
 
@@ -22,7 +21,8 @@ const workers = (Object.keys(QUEUES) as QueueName[]).map(
         const started = Date.now();
         const result = await runJob(ctx, job.name as JobName, job.data as Record<string, unknown>);
         if (Date.now() - started > 5000) console.info(`[worker] ${job.name} took ${Date.now() - started}ms`);
-        return result ?? null;
+        // BullMQ stores results as JSON: convert BigInt amounts to strings.
+        return result === undefined ? null : JSON.parse(JSON.stringify(result, (_k, v) => (typeof v === 'bigint' ? v.toString() : v)));
       },
       { connection: redisConnection(env.REDIS_URL), prefix: PREFIX, concurrency: CONCURRENCY[name], ...(name === 'send' ? { limiter: { max: 20, duration: 1000 } } : {}) },
     ),

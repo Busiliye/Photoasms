@@ -1,5 +1,5 @@
 import type { Ctx, JobName } from './context';
-import { expandCampaign, expireStaleMessages, handleDeliveryReport, sendMessages, startDueCampaigns } from './messaging';
+import { expandCampaign, expireStaleMessages, requeueStuckMessages, handleDeliveryReport, sendMessages, startDueCampaigns } from './messaging';
 import { deliverWebhook } from './webhooks';
 import { reconcilePayments } from './payments';
 import { checkProviderBalances } from './alerts';
@@ -21,7 +21,7 @@ export async function runJob(ctx: Ctx, name: JobName, data: Record<string, unkno
     case 'payments.reconcile':
       return reconcilePayments(ctx);
     case 'messages.expire':
-      return expireStaleMessages(ctx);
+      return { ...(await expireStaleMessages(ctx)), ...(await requeueStuckMessages(ctx)) };
     case 'campaigns.scheduled':
       return startDueCampaigns(ctx);
     case 'alerts.check':

@@ -462,6 +462,17 @@ export async function expireStaleMessages(ctx: Ctx) {
   return { expired: total };
 }
 
+/** Worker job: re-queue messages stuck in "queued" (e.g. a send job failed during an outage). Holds stay until they settle. */
+export async function requeueStuckMessages(ctx: Ctx, olderThanMinutes = 15) {
+  const cutoff = new Date(now(ctx).getTime() - olderThanMinutes * 60_000);
+  const stuck = await ctx.db.message.findMany({ where: { status: 'queued', createdAt: { lt: cutoff }, OR: [{ campaignId: null }, { campaign: { status: 'sending' } }] }, select: { id: true }, take: 5000, orderBy: { createdAt: 'asc' } });
+  for (let i = 0; i < stuck.length; i += SEND_BATCH) {
+    const ids = stuck.slice(i, i + SEND_BATCH).map((m) => m.id);
+    await ctx.queue.enqueue('message.send', { messageIds: ids }, { jobId: `requeue-${ids[0]}-${Math.floor(now(ctx).getTime() / 600_000)}` });
+  }
+  return { requeued: stuck.length };
+}
+
 // ---------------- Campaign controls ----------------
 async function ownCampaign(ctx: Ctx, p: Principal, id: string) {
   const accountId = tenant(p);

@@ -11,6 +11,18 @@ importers:
       '@eslint/js':
         specifier: ^9.39.5
         version: 9.39.5
+      '@photoasms/config':
+        specifier: workspace:*
+        version: link:packages/config
+      '@photoasms/core':
+        specifier: workspace:*
+        version: link:packages/core
+      '@photoasms/db':
+        specifier: workspace:*
+        version: link:packages/db
+      '@photoasms/services':
+        specifier: workspace:*
+        version: link:packages/services
       '@types/node':
         specifier: ^22.20.8
         version: 22.20.8
@@ -117,7 +129,11 @@ importers:
         specifier: ^3.24.0
         version: 3.25.76
 
-  packages/core: {}
+  packages/core:
+    devDependencies:
+      '@photoasms/config':
+        specifier: workspace:*
+        version: link:../config
 
   packages/db:
     dependencies:

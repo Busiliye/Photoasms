@@ -302,6 +302,20 @@ describe('M6 compose and sending pipeline', () => {
     expect(second.campaign.status).toBe('queued');
   });
 
+  it('messages stuck in the queue after a failed send job are re-queued by the sweep', async () => {
+    const c = await newCustomer(h, { topUp: '10000', old: true });
+    const { campaign } = await messaging.createCampaign(h.ctx, c.p, { body: 'Kukwama', messageType: 'transactional', recipients: { numbers: '0754 950 011' } });
+    await runJob(h.ctx, 'campaign.expand', { campaignId: campaign.id });
+    h.queue.jobs.length = 0; // the send job is lost (e.g. Redis outage)
+    expect((await db.message.findFirstOrThrow({ where: { campaignId: campaign.id } })).status).toBe('queued');
+    h.setNow(new Date(Date.now() + 20 * 60_000));
+    const r = (await runJob(h.ctx, 'messages.expire', {})) as { requeued: number };
+    expect(r.requeued).toBe(1);
+    await h.drain();
+    expect((await db.message.findFirstOrThrow({ where: { campaignId: campaign.id } })).status).toBe('delivered');
+    expect((await balance(c.account.id)).held).toBe(0n);
+  });
+
   it('test credit can only send to the account owner\'s own verified number', async () => {
     const c = await newCustomer(h, { old: true });
     const bad = await messaging.previewSend(h.ctx, c.p, { body: 'Jaribio', messageType: 'transactional', recipients: { numbers: '0754 800 011' } });

@@ -53,6 +53,10 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     if (/^0+$/.test(env.ENCRYPTION_KEY)) problems.push('ENCRYPTION_KEY');
     if (problems.length) throw new Error(`Insecure production config: set ${problems.join(', ')}`);
   }
-  if (source === process.env) cached = env;
+  if (source === process.env) {
+    // Prisma reads DATABASE_URL straight from process.env, so make the validated default visible to it.
+    process.env.DATABASE_URL ??= env.DATABASE_URL;
+    cached = env;
+  }
   return env;
 }

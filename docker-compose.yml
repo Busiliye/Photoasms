@@ -1,0 +1,81 @@
+# Production-style stack on one VPS (D6). Local dev without Docker: see README.
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: photoasms
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-photoasms}
+      POSTGRES_DB: photoasms
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U photoasms"], interval: 10s, retries: 5 }
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [redisdata:/data]
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 10s, retries: 5 }
+
+  migrate:
+    build: .
+    env_file: .env
+    environment: &dbenv
+      DATABASE_URL: postgres://photoasms:${POSTGRES_PASSWORD:-photoasms}@postgres:5432/photoasms
+      REDIS_URL: redis://redis:6379
+    command: ["sh", "-c", "pnpm db:migrate && pnpm db:seed"]
+    depends_on: { postgres: { condition: service_healthy } }
+    restart: "no"
+
+  api:
+    build: .
+    env_file: .env
+    environment: *dbenv
+    command: ["pnpm", "--filter", "@photoasms/api", "start"]
+    volumes: [storage:/app/storage]
+    depends_on: { migrate: { condition: service_completed_successfully }, redis: { condition: service_healthy } }
+    restart: unless-stopped
+    healthcheck: { test: ["CMD", "node", "-e", "fetch('http://localhost:4000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"], interval: 30s }
+
+  worker:
+    build: .
+    env_file: .env
+    environment: *dbenv
+    command: ["pnpm", "--filter", "@photoasms/worker", "start"]
+    volumes: [storage:/app/storage]
+    depends_on: { migrate: { condition: service_completed_successfully }, redis: { condition: service_healthy } }
+    restart: unless-stopped
+    healthcheck: { test: ["CMD", "node", "-e", "fetch('http://localhost:4100').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"], interval: 30s }
+
+  web:
+    build: .
+    env_file: .env
+    environment: *dbenv
+    command: ["pnpm", "--filter", "@photoasms/web", "start"]
+    volumes: [storage:/app/storage]
+    depends_on: { migrate: { condition: service_completed_successfully } }
+    restart: unless-stopped
+    healthcheck: { test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"], interval: 30s }
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+      API_DOMAIN: ${API_DOMAIN:-api.localhost}
+      ACME_EMAIL: ${ACME_EMAIL:-admin@photoasms.local}
+    volumes: [./Caddyfile:/etc/caddy/Caddyfile:ro, caddydata:/data, caddyconfig:/config]
+    depends_on: [web, api]
+
+  mailpit:
+    image: axllent/mailpit:latest
+    profiles: ["dev"]
+    ports: ["8025:8025", "1025:1025"]
+
+volumes:
+  pgdata:
+  redisdata:
+  storage:
+  caddydata:
+  caddyconfig:

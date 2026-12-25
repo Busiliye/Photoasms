@@ -1,0 +1,202 @@
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { z } from 'zod/v4';
+import { NETWORKS } from '@photoasms/core';
+import { apiKeys, contacts, ledger, messaging, pricing, senderIds, requireScope, AppError, type Ctx } from '@photoasms/services';
+import { js, moneyOut, parse, plain, principal } from '../util';
+
+const phone = z.string().min(3).max(32).describe('Tanzanian mobile number in any common format: 07..., 255..., +255...');
+const msgType = z.enum(['transactional', 'promotional']).describe('Promotional messages get an opt-out line and wait for quiet hours (20:00–08:00 EAT).');
+const limit = z.coerce.number().int().min(1).max(200).default(50);
+const errorExample = { error: { code: 'invalid_request', message: 'Request validation failed', details: [] } };
+
+const SendOne = z.object({ to: phone, body: z.string().min(1).max(1600), type: msgType.default('transactional'), sender_id: z.string().max(11).optional(), opt_out: z.boolean().optional() });
+const SendBulk = z.object({
+  to: z.array(phone).min(1).max(100_000).describe('Same message to many numbers (one campaign)'),
+  body: z.string().min(1).max(1600).describe('Merge fields like {first_name} are filled from your contacts where the number is saved'),
+  type: msgType.default('transactional'),
+  sender_id: z.string().max(11).optional(),
+  name: z.string().max(120).optional(),
+  schedule_at: z.iso.datetime({ offset: true }).optional().describe('ISO time; shown and scheduled in EAT'),
+  opt_out: z.boolean().optional(),
+  confirm: z.boolean().default(true),
+});
+const ListMessages = z.object({ status: z.enum(['queued', 'sent', 'delivered', 'failed', 'rejected', 'expired', 'cancelled']).optional(), to: z.string().optional(), campaign_id: z.string().optional(), network: z.enum(NETWORKS as unknown as [string, ...string[]]).optional(), from: z.iso.datetime({ offset: true }).optional(), until: z.iso.datetime({ offset: true }).optional(), cursor: z.string().optional(), limit });
+const ContactBody = z.object({ phone, first_name: z.string().max(80).nullable().optional(), last_name: z.string().max(80).nullable().optional(), fields: z.record(z.string(), z.string().max(500)).optional(), group_ids: z.array(z.string()).max(50).optional(), opted_out: z.boolean().optional() });
+const ContactPatch = ContactBody.partial().omit({ phone: true });
+const IdParam = z.object({ id: z.string().min(1).max(64) });
+
+function messageOut(m: Awaited<ReturnType<typeof messaging.getMessage>> | Awaited<ReturnType<typeof messaging.listMessages>>['items'][number]) {
+  return {
+    id: m.id,
+    to: m.toE164,
+    network: m.network,
+    sender_id: m.senderName,
+    body: m.body,
+    type: m.messageType,
+    encoding: m.encoding,
+    segments: m.segments,
+    status: m.status,
+    error_code: m.errorCode,
+    price: moneyOut(m.priceMicros, m.currency),
+    campaign_id: m.campaignId,
+    created_at: m.createdAt,
+    submitted_at: m.submittedAt,
+    delivered_at: m.deliveredAt,
+    ...('events' in m ? { events: m.events.map((e) => ({ status: e.status, at: e.at, detail: e.detail })) } : {}),
+  };
+}
+
+function contactOut(c: { id: string; phoneE164: string; network: string | null; firstName: string | null; lastName: string | null; fields: unknown; optedOutAt: Date | null; createdAt: Date; groups?: { groupId: string }[] }) {
+  return { id: c.id, phone: c.phoneE164, network: c.network, first_name: c.firstName, last_name: c.lastName, fields: c.fields, opted_out: !!c.optedOutAt, group_ids: c.groups?.map((g) => g.groupId), created_at: c.createdAt };
+}
+
+export function v1Routes(app: FastifyInstance, ctx: Ctx) {
+  // Authenticate every /v1 request (except the docs) with an API key.
+  app.addHook('onRequest', async (req: FastifyRequest) => {
+    if (!req.url.startsWith('/v1/') || req.url.startsWith('/v1/docs')) return;
+    const h = req.headers.authorization;
+    req.principal = await apiKeys.principalFromApiKey(ctx, h?.startsWith('Bearer ') ? h.slice(7).trim() : undefined, req.ip);
+  });
+  const rl = { rateLimit: { max: 600, timeWindow: '1 minute' } };
+  const doc = (tag: string, summary: string, extra: Record<string, unknown> = {}) => ({ tags: [tag], summary, description: `Errors use the shape ${JSON.stringify(errorExample)}.`, ...extra });
+
+  app.post('/v1/messages', { config: rl, schema: doc('Messages', 'Send one SMS', { body: js(SendOne), headers: { type: 'object', properties: { 'idempotency-key': { type: 'string', description: 'Retry safely: the same key returns the same message' } } } }) }, async (req, reply) => {
+    const p = principal(req);
+    const b = parse(SendOne, req.body);
+    const key = req.headers['idempotency-key'];
+    const r = await messaging.sendSingle(ctx, p, { to: b.to, body: b.body, messageType: b.type, senderName: b.sender_id, addOptOut: b.opt_out, idempotencyKey: typeof key === 'string' ? key.slice(0, 100) : undefined });
+    return reply.status(r.duplicate ? 200 : 201).send(messageOut(r.message));
+  });
+
+  app.post('/v1/messages/bulk', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } }, schema: doc('Messages', 'Send one message to many numbers (creates a campaign)', { body: js(SendBulk) }) }, async (req, reply) => {
+    const p = principal(req);
+    const b = parse(SendBulk, req.body);
+    const key = req.headers['idempotency-key'];
+    if (typeof key === 'string') {
+      const prior = await ctx.db.auditLog.findFirst({ where: { accountId: p.accountId, action: 'api.bulk_idempotency', entityId: key.slice(0, 100) } });
+      if (prior) {
+        const c = await messaging.getCampaign(ctx, p, (prior.after as { campaignId: string }).campaignId);
+        return reply.status(200).send(plain({ campaign_id: c.campaign.id, status: c.campaign.status, recipients: c.campaign.totalRecipients }));
+      }
+    }
+    const { campaign, preview } = await messaging.createCampaign(ctx, p, { name: b.name, body: b.body, messageType: b.type, senderName: b.sender_id, addOptOut: b.opt_out, scheduledAt: b.schedule_at, confirm: b.confirm, recipients: { numbers: b.to.join('\n') } });
+    if (typeof key === 'string') await ctx.db.auditLog.create({ data: { accountId: p.accountId, actorType: 'api', action: 'api.bulk_idempotency', entity: 'Campaign', entityId: key.slice(0, 100), after: { campaignId: campaign.id } } });
+    return reply.status(201).send(plain({ campaign_id: campaign.id, status: campaign.status, recipients: preview.totalRecipients, invalid: preview.invalid, duplicates: preview.duplicates, suppressed: preview.suppressed, cost: moneyOut(preview.totalMicros, preview.currency), warnings: preview.warnings }));
+  });
+
+  app.get('/v1/messages/:id', { config: rl, schema: doc('Messages', 'Get one message and its status history', { params: js(IdParam) }) }, async (req) => {
+    const p = principal(req);
+    requireScope(p, 'messages:read');
+    const { id } = parse(IdParam, req.params);
+    return plain(messageOut(await messaging.getMessage(ctx, p, id)));
+  });
+
+  app.get('/v1/messages', { config: rl, schema: doc('Messages', 'List messages (newest first, cursor pagination)', { querystring: js(ListMessages) }) }, async (req) => {
+    const p = principal(req);
+    requireScope(p, 'messages:read');
+    const q = parse(ListMessages, req.query);
+    const r = await messaging.listMessages(ctx, p, { status: q.status, to: q.to, campaignId: q.campaign_id, network: q.network, from: q.from ? new Date(q.from) : undefined, until: q.until ? new Date(q.until) : undefined, cursor: q.cursor, limit: q.limit });
+    return plain({ data: r.items.map(messageOut), next_cursor: r.nextCursor });
+  });
+
+  app.get('/v1/campaigns/:id', { config: rl, schema: doc('Messages', 'Campaign status and delivery split by network', { params: js(IdParam) }) }, async (req) => {
+    const p = principal(req);
+    requireScope(p, 'messages:read');
+    const { id } = parse(IdParam, req.params);
+    const c = await messaging.getCampaign(ctx, p, id);
+    return plain({ id: c.campaign.id, name: c.campaign.name, status: c.campaign.status, recipients: c.campaign.totalRecipients, scheduled_at: c.campaign.scheduledAt, cost: moneyOut(c.campaign.estCostMicros, c.campaign.currency), stats: c.stats });
+  });
+
+  app.get('/v1/balance', { config: rl, schema: doc('Account', 'Wallet balance') }, async (req) => {
+    const p = principal(req);
+    requireScope(p, 'balance:read');
+    const w = await ledger.walletOf(ctx.db, p.accountId!);
+    const b = await ledger.walletBalances(ctx.db, w.id);
+    return { currency: w.currency, available: moneyOut(b.available, w.currency), held: moneyOut(b.held, w.currency) };
+  });
+
+  app.get('/v1/networks/price', { config: rl, schema: doc('Account', 'Your price per SMS segment for each network (excluding VAT)') }, async (req) => {
+    const p = principal(req);
+    const acc = await ctx.db.account.findUniqueOrThrow({ where: { id: p.accountId! } });
+    const book = await pricing.priceBook(ctx, acc.id, acc.walletCurrency);
+    return { currency: acc.walletCurrency, vat_included: false, data: NETWORKS.map((n) => ({ network: n, tiers: book.rates.filter((r) => r.network === n).map((r) => ({ min_segments: r.minSegments, price: moneyOut(book.overrides.find((o) => o.network === n)?.retailMicros ?? r.retailMicros, acc.walletCurrency) })) })) };
+  });
+
+  app.get('/v1/sender-ids', { config: rl, schema: doc('Account', 'Your sender IDs and their approval per network') }, async (req) => {
+    const p = principal(req);
+    const rows = await senderIds.listSenderIds(ctx, p);
+    return plain({ data: rows.map((s) => ({ id: s.id, name: s.name, networks: Object.fromEntries(s.networks.map((n) => [n.network, { status: n.status, reason: n.reason }])) })) });
+  });
+
+  // ---- Contacts ----
+  const ListContacts = z.object({ search: z.string().max(80).optional(), group_id: z.string().optional(), cursor: z.string().optional(), limit });
+  app.get('/v1/contacts', { config: rl, schema: doc('Contacts', 'List contacts', { querystring: js(ListContacts) }) }, async (req) => {
+    const p = principal(req);
+    requireScope(p, 'contacts:read');
+    const q = parse(ListContacts, req.query);
+    const r = await contacts.listContacts(ctx, p, { search: q.search, groupId: q.group_id, cursor: q.cursor, limit: q.limit });
+    return plain({ data: r.items.map(contactOut), next_cursor: r.nextCursor, total: r.total });
+  });
+  app.post('/v1/contacts', { config: rl, schema: doc('Contacts', 'Create a contact', { body: js(ContactBody) }) }, async (req, reply) => {
+    const p = principal(req);
+    requireScope(p, 'contacts:write');
+    const b = parse(ContactBody, req.body);
+    const c = await contacts.createContact(ctx, p, { phone: b.phone, firstName: b.first_name, lastName: b.last_name, fields: b.fields, groupIds: b.group_ids, consent: { source: 'api', purpose: 'messages from this sender' } });
+    return reply.status(201).send(plain(contactOut(c)));
+  });
+  app.get('/v1/contacts/:id', { config: rl, schema: doc('Contacts', 'Get a contact', { params: js(IdParam) }) }, async (req) => {
+    const p = principal(req);
+    requireScope(p, 'contacts:read');
+    const c = await contacts.getContact(ctx, p, parse(IdParam, req.params).id);
+    return plain(contactOut({ ...c, groups: c.groups.map((g) => ({ groupId: g.groupId })) }));
+  });
+  app.patch('/v1/contacts/:id', { config: rl, schema: doc('Contacts', 'Update a contact', { params: js(IdParam), body: js(ContactPatch) }) }, async (req) => {
+    const p = principal(req);
+    requireScope(p, 'contacts:write');
+    const b = parse(ContactPatch, req.body);
+    const c = await contacts.updateContact(ctx, p, parse(IdParam, req.params).id, { firstName: b.first_name, lastName: b.last_name, fields: b.fields, groupIds: b.group_ids, optedOut: b.opted_out });
+    return plain(contactOut(c));
+  });
+  app.delete('/v1/contacts/:id', { config: rl, schema: doc('Contacts', 'Delete a contact', { params: js(IdParam) }) }, async (req, reply) => {
+    const p = principal(req);
+    requireScope(p, 'contacts:write');
+    const n = await contacts.deleteContacts(ctx, p, [parse(IdParam, req.params).id]);
+    if (!n) throw new AppError('not_found', 'Contact not found', 404);
+    return reply.status(204).send();
+  });
+
+  // ---- Groups ----
+  const GroupBody = z.object({ name: z.string().min(1).max(80) });
+  const Members = z.object({ contact_ids: z.array(z.string()).min(1).max(1000) });
+  app.get('/v1/groups', { config: rl, schema: doc('Groups', 'List groups') }, async (req) => {
+    const p = principal(req);
+    requireScope(p, 'contacts:read');
+    return plain({ data: await contacts.listGroups(ctx, p) });
+  });
+  app.post('/v1/groups', { config: rl, schema: doc('Groups', 'Create a group', { body: js(GroupBody) }) }, async (req, reply) => {
+    const p = principal(req);
+    requireScope(p, 'contacts:write');
+    return reply.status(201).send(plain(await contacts.createGroup(ctx, p, parse(GroupBody, req.body).name)));
+  });
+  app.patch('/v1/groups/:id', { config: rl, schema: doc('Groups', 'Rename a group', { params: js(IdParam), body: js(GroupBody) }) }, async (req) => {
+    const p = principal(req);
+    requireScope(p, 'contacts:write');
+    return plain(await contacts.renameGroup(ctx, p, parse(IdParam, req.params).id, parse(GroupBody, req.body).name));
+  });
+  app.delete('/v1/groups/:id', { config: rl, schema: doc('Groups', 'Delete a group (contacts are kept)', { params: js(IdParam) }) }, async (req, reply) => {
+    const p = principal(req);
+    requireScope(p, 'contacts:write');
+    await contacts.deleteGroup(ctx, p, parse(IdParam, req.params).id);
+    return reply.status(204).send();
+  });
+  app.post('/v1/groups/:id/members', { config: rl, schema: doc('Groups', 'Add contacts to a group', { params: js(IdParam), body: js(Members) }) }, async (req) => {
+    const p = principal(req);
+    requireScope(p, 'contacts:write');
+    return { added: await contacts.addToGroup(ctx, p, parse(IdParam, req.params).id, parse(Members, req.body).contact_ids) };
+  });
+  app.delete('/v1/groups/:id/members', { config: rl, schema: doc('Groups', 'Remove contacts from a group', { params: js(IdParam), body: js(Members) }) }, async (req) => {
+    const p = principal(req);
+    requireScope(p, 'contacts:write');
+    return { removed: await contacts.removeFromGroup(ctx, p, parse(IdParam, req.params).id, parse(Members, req.body).contact_ids) };
+  });
+}

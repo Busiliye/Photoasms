@@ -1,0 +1,21 @@
+{
+  "name": "@photoasms/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "start": "tsx src/main.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@photoasms/config": "workspace:*",
+    "@photoasms/core": "workspace:*",
+    "@photoasms/db": "workspace:*",
+    "@photoasms/providers": "workspace:*",
+    "@photoasms/queue": "workspace:*",
+    "@photoasms/services": "workspace:*",
+    "bullmq": "^6.9.2",
+    "ioredis": "^6.2.0"
+  }
+}

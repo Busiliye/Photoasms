@@ -8,7 +8,7 @@ import { processImport, type ImportMapping } from './contacts';
 import { applyRetention } from './support';
 
 /** One dispatcher for every background job, used by the BullMQ worker and by tests. */
-export async function runJob(ctx: Ctx, name: JobName | 'retention.apply', data: Record<string, unknown>) {
+export async function runJob(ctx: Ctx, name: JobName, data: Record<string, unknown>) {
   switch (name) {
     case 'campaign.expand':
       return expandCampaign(ctx, data.campaignId as string);

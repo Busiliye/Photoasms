@@ -11,7 +11,8 @@ export type JobName =
   | 'campaigns.scheduled'
   | 'alerts.check'
   | 'reports.monthlyInvoices'
-  | 'contacts.import';
+  | 'contacts.import'
+  | 'retention.apply';
 
 export interface JobOptions {
   delayMs?: number;

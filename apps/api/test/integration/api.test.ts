@@ -1,0 +1,136 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { FastifyInstance } from 'fastify';
+import { apiKeys, webhooks } from '@photoasms/services';
+import { buildApp } from '../../src/app';
+import { db, makeHarness, newCustomer, resetDb, seedBasics, skipReview, type Harness } from '../../../../packages/services/test-int/harness';
+
+let h: Harness;
+let app: FastifyInstance;
+beforeEach(async () => {
+  await resetDb();
+  h = makeHarness();
+  await seedBasics(h.ctx);
+  await skipReview('');
+  app = await buildApp({ ctx: h.ctx });
+});
+afterAll(async () => app?.close());
+beforeAll(() => undefined);
+
+async function keyFor(p: Parameters<typeof apiKeys.createApiKey>[1], scopes = ['messages:send', 'messages:read', 'contacts:read', 'contacts:write', 'balance:read']) {
+  return (await apiKeys.createApiKey(h.ctx, p, { name: 'Server', scopes })).key;
+}
+
+describe('Developer API v1 (test 8 and test 10)', () => {
+  it('rejects missing, malformed and revoked keys', async () => {
+    expect((await app.inject({ method: 'GET', url: '/v1/balance' })).statusCode).toBe(401);
+    expect((await app.inject({ method: 'GET', url: '/v1/balance', headers: { authorization: 'Bearer nope' } })).json()).toMatchObject({ error: { code: 'unauthorized' } });
+    const c = await newCustomer(h);
+    const { key, apiKey } = await apiKeys.createApiKey(h.ctx, c.p, { name: 'k', scopes: ['balance:read'] });
+    expect((await app.inject({ method: 'GET', url: '/v1/balance', headers: { authorization: `Bearer ${key}` } })).statusCode).toBe(200);
+    expect(await db.apiKey.count({ where: { hash: key } })).toBe(0); // only a hash is stored
+    await apiKeys.revokeApiKey(h.ctx, c.p, apiKey.id);
+    expect((await app.inject({ method: 'GET', url: '/v1/balance', headers: { authorization: `Bearer ${key}` } })).statusCode).toBe(401);
+  });
+
+  it('sends single and bulk messages, reports status, enforces scopes and idempotency keys', async () => {
+    const c = await newCustomer(h, { topUp: '50000', old: true });
+    const key = await keyFor(c.p);
+    const auth = { authorization: `Bearer ${key}` };
+    const one = await app.inject({ method: 'POST', url: '/v1/messages', headers: { ...auth, 'idempotency-key': 'order-1001' }, payload: { to: '0754 111 222', body: 'Order #1001 imepokelewa' } });
+    expect(one.statusCode).toBe(201);
+    const msg = one.json();
+    expect(msg).toMatchObject({ to: '+255754111222', network: 'VODACOM', status: 'queued', price: { amount: '20', currency: 'TZS' } });
+    const again = await app.inject({ method: 'POST', url: '/v1/messages', headers: { ...auth, 'idempotency-key': 'order-1001' }, payload: { to: '0754 111 222', body: 'Order #1001 imepokelewa' } });
+    expect(again.statusCode).toBe(200);
+    expect(again.json().id).toBe(msg.id);
+    await h.drain();
+    const status = await app.inject({ method: 'GET', url: `/v1/messages/${msg.id}`, headers: auth });
+    expect(status.json()).toMatchObject({ status: 'delivered' });
+    expect(status.json().events.map((e: { status: string }) => e.status)).toEqual(['sent', 'delivered']);
+    const bulk = await app.inject({ method: 'POST', url: '/v1/messages/bulk', headers: auth, payload: { to: ['0754 111 223', '0688 111 223', 'not-a-number', '0754 111 223'], body: 'Mkutano kesho saa 4' } });
+    expect(bulk.statusCode).toBe(201);
+    expect(bulk.json()).toMatchObject({ recipients: 2, duplicates: 1, cost: { amount: '40' } });
+    expect(bulk.json().invalid).toHaveLength(1);
+    await h.drain();
+    const list = await app.inject({ method: 'GET', url: '/v1/messages?status=delivered&limit=2', headers: auth });
+    expect(list.json().data).toHaveLength(2);
+    expect(list.json().next_cursor).toBeTruthy();
+    const page2 = await app.inject({ method: 'GET', url: `/v1/messages?status=delivered&limit=2&cursor=${list.json().next_cursor}`, headers: auth });
+    expect(page2.json().data).toHaveLength(1);
+    const bal = await app.inject({ method: 'GET', url: '/v1/balance', headers: auth });
+    expect(bal.json()).toMatchObject({ currency: 'TZS', held: { amount: '0' } });
+    const readOnly = await keyFor(c.p, ['balance:read']);
+    const denied = await app.inject({ method: 'POST', url: '/v1/messages', headers: { authorization: `Bearer ${readOnly}` }, payload: { to: '0754111222', body: 'x' } });
+    expect(denied.statusCode).toBe(403);
+    const bad = await app.inject({ method: 'POST', url: '/v1/messages', headers: auth, payload: { to: '0754111222' } });
+    expect(bad.statusCode).toBe(422);
+    expect(bad.json().error.code).toBe('invalid_request');
+    const price = await app.inject({ method: 'GET', url: '/v1/networks/price', headers: auth });
+    expect(price.json().data).toHaveLength(5);
+  });
+
+  it('customer A cannot reach customer B data through any API endpoint (test 10)', async () => {
+    const a = await newCustomer(h, { topUp: '10000', old: true });
+    const b = await newCustomer(h, { topUp: '10000', old: true });
+    const ka = { authorization: `Bearer ${await keyFor(a.p)}` };
+    const kb = { authorization: `Bearer ${await keyFor(b.p)}` };
+    const bContact = (await app.inject({ method: 'POST', url: '/v1/contacts', headers: kb, payload: { phone: '0713 444 555', first_name: 'Juma' } })).json();
+    const bGroup = (await app.inject({ method: 'POST', url: '/v1/groups', headers: kb, payload: { name: 'VIP' } })).json();
+    const bMsg = (await app.inject({ method: 'POST', url: '/v1/messages', headers: kb, payload: { to: '0754 444 555', body: 'Siri ya B' } })).json();
+    await h.drain();
+    const bCampaign = (await app.inject({ method: 'POST', url: '/v1/messages/bulk', headers: kb, payload: { to: ['0754 444 556'], body: 'B campaign' } })).json();
+    const attempts = [
+      ['GET', `/v1/messages/${bMsg.id}`],
+      ['GET', `/v1/campaigns/${bCampaign.campaign_id}`],
+      ['GET', `/v1/contacts/${bContact.id}`],
+      ['PATCH', `/v1/contacts/${bContact.id}`, { first_name: 'Hacked' }],
+      ['DELETE', `/v1/contacts/${bContact.id}`],
+      ['PATCH', `/v1/groups/${bGroup.id}`, { name: 'Hacked' }],
+      ['DELETE', `/v1/groups/${bGroup.id}`],
+      ['POST', `/v1/groups/${bGroup.id}/members`, { contact_ids: [bContact.id] }],
+    ] as const;
+    for (const [method, url, payload] of attempts) {
+      const r = await app.inject({ method, url, headers: ka, payload: payload as never });
+      expect(r.statusCode, `${method} ${url}`).toBe(404);
+    }
+    const lists = await Promise.all(['/v1/messages', '/v1/contacts', '/v1/groups', '/v1/sender-ids'].map((u) => app.inject({ method: 'GET', url: u, headers: ka })));
+    for (const l of lists) expect(JSON.stringify(l.json())).not.toMatch(/Juma|Siri ya B|VIP|444555/);
+    expect((await db.contact.findUniqueOrThrow({ where: { id: bContact.id } })).firstName).toBe('Juma');
+  });
+
+  it('DLR, inbound and payment callbacks are stored raw and idempotent', async () => {
+    const c = await newCustomer(h, { topUp: '10000', old: true });
+    const key = await keyFor(c.p);
+    const m = (await app.inject({ method: 'POST', url: '/v1/messages', headers: { authorization: `Bearer ${key}` }, payload: { to: '0754 222 111', body: 'x' } })).json();
+    await h.drain({ dlr: false });
+    const sent = await db.message.findUniqueOrThrow({ where: { id: m.id } });
+    const payload = { id: sent.providerMsgId, status: 'delivered' };
+    const r1 = await app.inject({ method: 'POST', url: '/callbacks/sms/mock/dlr', payload });
+    const r2 = await app.inject({ method: 'POST', url: '/callbacks/sms/mock/dlr', payload });
+    expect(r1.json()).toMatchObject({ ok: true, updated: 1 });
+    expect(r2.json()).toMatchObject({ ok: true, duplicate: true });
+    expect((await app.inject({ method: 'POST', url: '/callbacks/sms/other/dlr', payload })).statusCode).toBe(404);
+    const inbound = await app.inject({ method: 'POST', url: '/callbacks/sms/mock/inbound', payload: { from: '+255754222111', to: 'PHOTOASMS', text: 'ACHA' } });
+    expect(inbound.json()).toMatchObject({ ok: true, processed: 1 });
+    expect(await db.suppression.count({ where: { accountId: c.account.id, phoneE164: '+255754222111' } })).toBe(1);
+    const pay = await app.inject({ method: 'POST', url: '/callbacks/payments/mock', payload: { nonsense: true } });
+    expect(pay.statusCode).toBe(422);
+  });
+
+  it('serves the OpenAPI document at /v1/docs', async () => {
+    const r = await app.inject({ method: 'GET', url: '/v1/docs/json' });
+    expect(r.statusCode).toBe(200);
+    const spec = r.json();
+    expect(spec.openapi).toBe('3.0.3');
+    expect(Object.keys(spec.paths)).toEqual(expect.arrayContaining(['/v1/messages', '/v1/messages/bulk', '/v1/messages/{id}', '/v1/balance', '/v1/networks/price', '/v1/sender-ids', '/v1/contacts', '/v1/groups']));
+    expect((await app.inject({ method: 'GET', url: '/health' })).json()).toMatchObject({ status: 'ok' });
+  });
+
+  it('webhook signature helper verifies and rejects old timestamps', () => {
+    const body = '{"a":1}';
+    const t = Math.floor(Date.now() / 1000);
+    const sig = webhooks.signPayload('whsec_x', body, t);
+    expect(webhooks.verifySignature('whsec_x', body, sig)).toBe(true);
+    expect(webhooks.verifySignature('whsec_x', body, webhooks.signPayload('whsec_x', body, t - 3600))).toBe(false);
+  });
+});

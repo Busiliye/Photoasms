@@ -1,0 +1,28 @@
+{
+  "name": "@photoasms/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "tsx src/server.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@fastify/cors": "^11.4.3",
+    "@fastify/formbody": "^9.0.2",
+    "@fastify/helmet": "^13.2.1",
+    "@fastify/rate-limit": "^11.3.1",
+    "@fastify/swagger": "^9.10.0",
+    "@fastify/swagger-ui": "^6.1.5",
+    "@photoasms/config": "workspace:*",
+    "@photoasms/core": "workspace:*",
+    "@photoasms/db": "workspace:*",
+    "@photoasms/providers": "workspace:*",
+    "@photoasms/queue": "workspace:*",
+    "@photoasms/services": "workspace:*",
+    "fastify": "^5.12.10",
+    "ioredis": "^6.2.0",
+    "zod": "^4.6.7"
+  }
+}

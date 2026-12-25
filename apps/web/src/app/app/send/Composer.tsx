@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useActionState, useMemo, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { calculateSegments } from '@photoasms/core';
 import { composeAction, type PreviewState } from './actions';
 
@@ -22,8 +22,27 @@ const WARNINGS: Record<string, string> = {
   suppressed_removed: 'Some numbers have opted out and were removed.',
 };
 
+const ERRORS_SW: Record<string, string> = {
+  no_recipients: 'Ongeza angalau mpokeaji mmoja halali.',
+  too_many_segments: 'Ujumbe ni mrefu mno. Ufupishe au ondoa alama maalum.',
+  unpriced_networks: 'Baadhi ya wapokeaji wako kwenye mtandao usio na bei. Wasiliana na msaada.',
+  blocked_content: 'Ujumbe una maudhui yaliyozuiwa na hauwezi kutumwa.',
+  account_suspended: 'Akaunti yako imesimamishwa.',
+  test_credit_own_number_only: 'Salio la majaribio linatuma kwa namba yako iliyothibitishwa tu. Ongeza salio ili kutuma kwa wengine.',
+  insufficient_balance: 'Salio lako halitoshi kwa utumaji huu. Ongeza salio kwanza.',
+};
+const WARNINGS_SW: Record<string, string> = {
+  default_sender_fallback: 'Jina lako la mtumaji halijaidhinishwa kwenye baadhi ya mitandao; jina la kawaida litatumika huko.',
+  quiet_hours_wait: 'Jumbe za matangazo hazitumwi kati ya saa 2:00 usiku na saa 2:00 asubuhi. Utumaji huu utaanza muda huo ukiisha.',
+  duplicate_recent: 'Baadhi ya wapokeaji walipokea ujumbe unaofanana hivi karibuni.',
+  content_review: 'Ujumbe huu utakaguliwa na timu yetu kabla ya kutumwa.',
+  suppressed_removed: 'Baadhi ya namba zimejiondoa na zimeondolewa.',
+};
+
 export function Composer({ senders, groups, templates, defaultLocale }: { senders: string[]; groups: { id: string; name: string; count: number }[]; templates: { id: string; name: string; body: string }[]; defaultLocale: string }) {
   const t = useTranslations('send');
+  const sw = useLocale() === 'sw';
+  const L = (en: string, swText: string) => (sw ? swText : en);
   const [state, action, pending] = useActionState<PreviewState, FormData>(composeAction, {});
   const [body, setBody] = useState('');
   const [type, setType] = useState('transactional');
@@ -41,8 +60,8 @@ export function Composer({ senders, groups, templates, defaultLocale }: { sender
   if (state.sent) {
     return (
       <div className="rounded-xl border border-green-200 bg-green-50 p-5" role="status">
-        <p className="font-semibold text-ok">Campaign created ({state.sent.status.replaceAll('_', ' ')}).</p>
-        <p className="mt-2"><Link className="font-semibold text-navy underline" href={`/app/campaigns/${state.sent.campaignId}`}>View progress</Link> · <Link className="underline" href="/app/send">Send another</Link></p>
+        <p className="font-semibold text-ok">{L('Campaign created', 'Kampeni imeundwa')} ({state.sent.status.replaceAll('_', ' ')}).</p>
+        <p className="mt-2"><Link className="font-semibold text-navy underline" href={`/app/campaigns/${state.sent.campaignId}`}>{L('View progress', 'Angalia maendeleo')}</Link> · <Link className="underline" href="/app/send">{L('Send another', 'Tuma nyingine')}</Link></p>
       </div>
     );
   }
@@ -51,7 +70,7 @@ export function Composer({ senders, groups, templates, defaultLocale }: { sender
     <form action={action} className="grid gap-4 lg:grid-cols-3">
       <div className="space-y-4 rounded-xl border border-line bg-white p-4 lg:col-span-2">
         <label className="block text-sm">
-          <span className="mb-1 block font-medium">Campaign name (optional)</span>
+          <span className="mb-1 block font-medium">{L('Campaign name (optional)', 'Jina la kampeni (si lazima)')}</span>
           <input name="name" value={name} onChange={(e) => setName(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2" />
         </label>
         <fieldset className="text-sm">
@@ -104,7 +123,7 @@ export function Composer({ senders, groups, templates, defaultLocale }: { sender
             <input type="datetime-local" name="scheduledAt" value={scheduledAt} onChange={(e) => setScheduledAt(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2" />
           </label>
           <label className="block text-sm">
-            <span className="mb-1 block font-medium">Opt-out language</span>
+            <span className="mb-1 block font-medium">{L('Opt-out language', 'Lugha ya kujiondoa')}</span>
             <select name="locale" value={locale} onChange={(e) => setLocale(e.target.value)} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2">
               <option value="en">English</option>
               <option value="sw">Kiswahili</option>
@@ -119,31 +138,31 @@ export function Composer({ senders, groups, templates, defaultLocale }: { sender
       </div>
 
       <aside className="space-y-3 rounded-xl border border-line bg-white p-4" aria-live="polite">
-        <h2 className="font-semibold text-navy">Cost and checks</h2>
-        {pending && <p className="text-sm text-muted">Checking…</p>}
+        <h2 className="font-semibold text-navy">{L('Cost and checks', 'Gharama na ukaguzi')}</h2>
+        {pending && <p className="text-sm text-muted">{L('Checking…', 'Inakagua…')}</p>}
         {state.error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-bad">{state.error}</p>}
-        {state.testSent && <p className="rounded-md bg-green-50 px-3 py-2 text-sm text-ok">Test message queued to your phone.</p>}
+        {state.testSent && <p className="rounded-md bg-green-50 px-3 py-2 text-sm text-ok">{L('Test message queued to your phone.', 'Ujumbe wa jaribio umepangwa kwenda simu yako.')}</p>}
         {!pv && !pending && <p className="text-sm text-muted">Write your message and press “{t('preview')}”.</p>}
         {pv && (
           <>
             <dl className="grid grid-cols-2 gap-1 text-sm">
-              <dt className="text-muted">Recipients</dt><dd data-testid="pv-recipients">{pv.totalRecipients.toLocaleString('en')}</dd>
-              <dt className="text-muted">Segments each</dt><dd>{pv.segments} ({pv.encoding})</dd>
-              <dt className="text-muted">Total segments</dt><dd>{pv.totalSegments.toLocaleString('en')}</dd>
-              <dt className="text-muted">Total cost</dt><dd className="font-bold text-navy" data-testid="pv-total">{pv.total}</dd>
-              <dt className="text-muted">Available</dt><dd>{pv.available}</dd>
+              <dt className="text-muted">{L('Recipients', 'Wapokeaji')}</dt><dd data-testid="pv-recipients">{pv.totalRecipients.toLocaleString('en')}</dd>
+              <dt className="text-muted">{L('Segments each', 'Sehemu kwa kila mmoja')}</dt><dd>{pv.segments} ({pv.encoding})</dd>
+              <dt className="text-muted">{L('Total segments', 'Jumla ya sehemu')}</dt><dd>{pv.totalSegments.toLocaleString('en')}</dd>
+              <dt className="text-muted">{L('Total cost', 'Jumla ya gharama')}</dt><dd className="font-bold text-navy" data-testid="pv-total">{pv.total}</dd>
+              <dt className="text-muted">{L('Available', 'Salio')}</dt><dd>{pv.available}</dd>
             </dl>
             {pv.byNetwork.length > 0 && (
               <table className="w-full text-xs">
-                <thead><tr className="text-left text-muted"><th>Network</th><th>Recipients</th><th>Cost</th></tr></thead>
+                <thead><tr className="text-left text-muted"><th>Network</th><th>{L('Recipients', 'Wapokeaji')}</th><th>Cost</th></tr></thead>
                 <tbody>{pv.byNetwork.map((n) => <tr key={n.network}><td>{n.network}</td><td>{n.recipients}</td><td>{n.cost}</td></tr>)}</tbody>
               </table>
             )}
             {(pv.invalid.length > 0 || pv.duplicates > 0 || pv.suppressed > 0) && (
               <p className="text-xs text-muted">{pv.invalid.length} invalid, {pv.duplicates} duplicates, {pv.suppressed} opted out removed.{pv.invalid.length > 0 && <> Invalid: {pv.invalid.slice(0, 5).map((i) => i.input).join(', ')}</>}</p>
             )}
-            {pv.errors.map((e) => <p key={e} role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-bad">{ERRORS[e] ?? e}</p>)}
-            {pv.warnings.map((w) => <p key={w} className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">{WARNINGS[w] ?? w}{w === 'quiet_hours_wait' && pv.quietHoursUntil ? ` (${new Date(pv.quietHoursUntil).toLocaleString('en-GB', { timeZone: 'Africa/Dar_es_Salaam' })})` : ''}</p>)}
+            {pv.errors.map((e) => <p key={e} role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-bad">{(sw ? ERRORS_SW[e] : ERRORS[e]) ?? e}</p>)}
+            {pv.warnings.map((w) => <p key={w} className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">{(sw ? WARNINGS_SW[w] : WARNINGS[w]) ?? w}{w === 'quiet_hours_wait' && pv.quietHoursUntil ? ` (${new Date(pv.quietHoursUntil).toLocaleString('en-GB', { timeZone: 'Africa/Dar_es_Salaam' })})` : ''}</p>)}
             {pv.errors.length === 0 && (
               <button name="intent" value={pv.needsConfirmation ? 'confirm' : 'send'} disabled={pending} className="min-h-10 w-full rounded-lg bg-cta px-4 py-2 font-semibold text-white hover:bg-cta-hover disabled:opacity-60">
                 {pv.needsConfirmation ? `${t('confirm')} (${pv.total})` : t('send')}

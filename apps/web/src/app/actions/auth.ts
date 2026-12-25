@@ -71,7 +71,7 @@ export async function loginAction(fd: FormData) {
   const next = str(fd, 'next');
   let target = '/app';
   try {
-    if (!(await rateLimit(`login:${meta.ip}`, 20, 900)) || !(await rateLimit(`login-id:${identifier.toLowerCase()}`, 10, 900))) throw new AppError('rate_limited', 'Too many login attempts. Wait 15 minutes and try again.', 429);
+    if (!(await rateLimit(`login:${meta.ip}`, Number(process.env.LOGIN_LIMIT_PER_15MIN ?? 20), 900)) || !(await rateLimit(`login-id:${identifier.toLowerCase()}`, 10, 900))) throw new AppError('rate_limited', 'Too many login attempts. Wait 15 minutes and try again.', 429);
     const r = await auth.login(getCtx(), { identifier, password: str(fd, 'password') }, meta);
     await setSessionCookie(r.sessionId);
     if (r.status === 'mfa_required') target = '/login/mfa';

@@ -27,3 +27,4 @@ Defaults from the master prompt (section 5). Change any of them here and in the 
 | B7 | The web app shows TZS balances without decimals and USD with two decimals; rates show more decimals. | Matches how prices are quoted in Tanzania. |
 | B8 | `APP_ENV` overrides `NODE_ENV` for app behaviour, because `next start` always sets `NODE_ENV=production`. Staging servers set `APP_ENV=staging`. | Lets staging keep test-mode API keys and development helpers off production. |
 | B9 | One-time secrets (new API keys, webhook signing secrets) are passed to the page in a 60-second httpOnly cookie, never in the URL. | Keeps secrets out of browser history and server logs. |
+| B10 | Every customer-facing page (public site, sign-up, customer area, opt-out page, emails/SMS notifications) is bilingual EN/SW. The staff admin console is English only. | Staff are internal users; translating the console can follow if staff need it. Recorded against acceptance test 11. |

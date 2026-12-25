@@ -1,3 +1,4 @@
+import { lt } from '@/lib/lt';
 import Image from 'next/image';
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
@@ -9,6 +10,7 @@ import { getCtx, requireCustomer } from '@/lib/server';
 export const dynamic = 'force-dynamic';
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
+  const L = await lt();
   const p = await requireCustomer();
   const t = await getTranslations('nav');
   const td = await getTranslations('dash');
@@ -27,11 +29,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   ];
   return (
     <div className="min-h-screen">
-      {p.impersonatorId && <div className="bg-amber-400 px-4 py-2 text-center text-sm font-semibold text-ink">{td('impersonating')}: {account.name}. <form action={exitImpersonationAction} className="inline"><button className="underline">Exit</button></form></div>}
-      {account.status === 'suspended' && <div className="bg-bad px-4 py-2 text-center text-sm font-semibold text-white">This account is suspended. Sending is paused. Contact support.</div>}
+      {p.impersonatorId && <div className="bg-amber-400 px-4 py-2 text-center text-sm font-semibold text-ink">{td('impersonating')}: {account.name}. <form action={exitImpersonationAction} className="inline"><button className="underline">{L('Exit', 'Toka')}</button></form></div>}
+      {account.status === 'suspended' && <div className="bg-bad px-4 py-2 text-center text-sm font-semibold text-white">{L('This account is suspended. Sending is paused. Contact support.', 'Akaunti hii imesimamishwa. Utumaji umesitishwa. Wasiliana na msaada.')}</div>}
       <header className="bg-navy text-white">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <Link href="/app" aria-label="Dashboard"><Image src="/brand/PHOTOASMS_logo_horizontal_transparent_dark-bg.png" alt="PHOTOASMS" width={140} height={34} /></Link>
+          <Link href="/app" aria-label={L('Dashboard', 'Dashibodi')}><Image src="/brand/PHOTOASMS_logo_horizontal_transparent_dark-bg.png" alt="PHOTOASMS" width={140} height={34} /></Link>
           <div className="flex items-center gap-3 text-sm">
             <span className="hidden sm:inline">{account.name}</span>
             {p.staffRole && <Link href="/admin" className="underline">{t('admin')}</Link>}

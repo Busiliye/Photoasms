@@ -1,3 +1,4 @@
+import { lt } from '@/lib/lt';
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
 import { ledger, reports } from '@photoasms/services';
@@ -5,6 +6,7 @@ import { Badge, Card, LinkButton, Notice, PageTitle, Stat, Table, when } from '@
 import { fmt, getCtx, requireCustomer } from '@/lib/server';
 
 export default async function Dashboard({ searchParams }: { searchParams: Promise<{ ok?: string; err?: string }> }) {
+  const L = await lt();
   const p = await requireCustomer();
   const t = await getTranslations('dash');
   const ctx = getCtx();
@@ -58,7 +60,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           </ul>
         </Card>
         <Card title={t('recent')} className="lg:col-span-2" actions={<LinkButton href="/app/send">Send SMS</LinkButton>}>
-          <Table head={['Name', 'Status', 'Recipients', 'Cost', 'Created']} rows={campaigns.map((c) => [<Link key={c.id} className="text-navy underline" href={`/app/campaigns/${c.id}`}>{c.name}</Link>, <Badge key="s">{c.status}</Badge>, c.totalRecipients.toLocaleString('en'), fmt(c.finalCostMicros || c.estCostMicros, c.currency), when(c.createdAt)])} />
+          <Table head={[L('Name', 'Jina'), L('Status', 'Hali'), L('Recipients', 'Wapokeaji'), L('Cost', 'Gharama'), L('Created', 'Iliundwa')]} rows={campaigns.map((c) => [<Link key={c.id} className="text-navy underline" href={`/app/campaigns/${c.id}`}>{c.name}</Link>, <Badge key="s">{c.status}</Badge>, c.totalRecipients.toLocaleString('en'), fmt(c.finalCostMicros || c.estCostMicros, c.currency), when(c.createdAt)])} />
         </Card>
       </div>
     </>

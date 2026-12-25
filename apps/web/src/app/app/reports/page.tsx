@@ -1,3 +1,4 @@
+import { lt } from '@/lib/lt';
 import { reports } from '@photoasms/services';
 import { Button, Card, PageTitle, Table } from '@/components/ui';
 import { fmt, getCtx, requireCustomer } from '@/lib/server';
@@ -5,6 +6,7 @@ import { fmt, getCtx, requireCustomer } from '@/lib/server';
 export const metadata = { title: 'Reports' };
 
 export default async function Reports({ searchParams }: { searchParams: Promise<{ from?: string; to?: string }> }) {
+  const L = await lt();
   const p = await requireCustomer();
   const sp = await searchParams;
   const ctx = getCtx();
@@ -28,15 +30,15 @@ export default async function Reports({ searchParams }: { searchParams: Promise<
   const qs = `from=${fromS}&to=${toS}`;
   return (
     <>
-      <PageTitle>Reports</PageTitle>
+      <PageTitle>{L('Reports', 'Ripoti')}</PageTitle>
       <form className="mb-4 flex flex-wrap items-end gap-2" action="/app/reports">
-        <label className="text-sm"><span className="mb-1 block font-medium">From</span><input type="date" name="from" defaultValue={fromS} className="rounded-lg border border-slate-300 px-3 py-2" /></label>
-        <label className="text-sm"><span className="mb-1 block font-medium">To</span><input type="date" name="to" defaultValue={toS} className="rounded-lg border border-slate-300 px-3 py-2" /></label>
-        <Button kind="navy">Show</Button>
+        <label className="text-sm"><span className="mb-1 block font-medium">{L('From', 'Kuanzia')}</span><input type="date" name="from" defaultValue={fromS} className="rounded-lg border border-slate-300 px-3 py-2" /></label>
+        <label className="text-sm"><span className="mb-1 block font-medium">{L('To', 'Kwa')}</span><input type="date" name="to" defaultValue={toS} className="rounded-lg border border-slate-300 px-3 py-2" /></label>
+        <Button kind="navy">{L('Show', 'Onyesha')}</Button>
         <span className="ml-auto flex flex-wrap gap-3 text-sm">
           <a className="text-navy underline" href={`/app/download/messages?${qs}&format=csv`}>Messages CSV</a>
-          <a className="text-navy underline" href={`/app/download/messages?${qs}&format=xlsx`}>Messages Excel</a>
-          <a className="text-navy underline" href={`/app/download/transactions?${qs}&format=xlsx`}>Transactions Excel</a>
+          <a className="text-navy underline" href={`/app/download/messages?${qs}&format=xlsx`}>{L('Messages Excel', 'Jumbe Excel')}</a>
+          <a className="text-navy underline" href={`/app/download/transactions?${qs}&format=xlsx`}>{L('Transactions Excel', 'Miamala Excel')}</a>
         </span>
       </form>
       <Card title={`Spend per day · total ${fmt(total, spend.currency)}`}>
@@ -49,14 +51,14 @@ export default async function Reports({ searchParams }: { searchParams: Promise<
               </div>
             ))}
           </div>
-        ) : <p className="text-sm text-muted">No spend in this period.</p>}
+        ) : <p className="text-sm text-muted">{L('No spend in this period.', 'Hakuna matumizi katika kipindi hiki.')}</p>}
       </Card>
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
-        <Card title="Messages by status">
-          <Table head={['Status', 'Messages']} rows={[...byStatus.entries()].map(([s, n]) => [s, n.toLocaleString('en')])} empty="No messages in this period." />
+        <Card title={L('Messages by status', 'Jumbe kwa hali')}>
+          <Table head={[L('Status', 'Hali'), L('Messages', 'Jumbe')]} rows={[...byStatus.entries()].map(([s, n]) => [s, n.toLocaleString('en')])} empty={L('No messages in this period.', 'Hakuna jumbe katika kipindi hiki.')} />
         </Card>
-        <Card title="By network">
-          <Table head={['Network', 'Messages', 'Segments', 'Delivery rate']} rows={[...byNetwork.entries()].map(([k, v]) => [k, v.messages.toLocaleString('en'), v.segments.toLocaleString('en'), v.messages ? `${Math.round((v.delivered / v.messages) * 100)}%` : '—'])} empty="No messages in this period." />
+        <Card title={L('By network', 'Kwa mtandao')}>
+          <Table head={[L('Network', 'Mtandao'), L('Messages', 'Jumbe'), L('Segments', 'Sehemu'), L('Delivery rate', 'Kiwango cha kufika')]} rows={[...byNetwork.entries()].map(([k, v]) => [k, v.messages.toLocaleString('en'), v.segments.toLocaleString('en'), v.messages ? `${Math.round((v.delivered / v.messages) * 100)}%` : '—'])} empty={L('No messages in this period.', 'Hakuna jumbe katika kipindi hiki.')} />
         </Card>
       </div>
     </>

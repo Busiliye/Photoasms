@@ -36,6 +36,7 @@ jobs:
         env:
           APP_ENV: development
           SIGNUP_LIMIT_PER_HOUR: '1000'
+          LOGIN_LIMIT_PER_15MIN: '1000'
           PW_CHANNEL: chromium
         run: |
           pnpm exec playwright install --with-deps chromium

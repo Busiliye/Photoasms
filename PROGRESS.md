@@ -24,6 +24,6 @@ Updated: 2026-12-26. Status key: done · partial · todo. "Mock" means it runs e
 
 ## Known gaps
 
-- Some customer pages (contacts, wallet, settings, developers) and the admin console are English-only; navigation, dashboard, composer, auth and public pages are bilingual. See REQUIREMENTS_TRACE.md (AT11).
+- The admin console is English only (decision B10); all customer-facing pages are bilingual.
 - Kiswahili strings need native-speaker review.
 - Nothing has been sent over a real network or paid through a real wallet yet.

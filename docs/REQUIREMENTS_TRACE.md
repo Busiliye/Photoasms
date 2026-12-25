@@ -16,7 +16,7 @@ Maps the master prompt to code and tests. "Mock" = verified on mock providers on
 | 8 | API single/bulk, status, signed webhooks with retries | pass | `apps/api/test/integration/api.test.ts`, `messaging.test.ts` |
 | 9 | Admin approves sender for one network, changes rate and FX; audited | pass | `e2e/admin.spec.ts`, `billing.test.ts` |
 | 10 | Customer A cannot reach B's data (UI and API) | pass | `api.test.ts` (all endpoints), `e2e/customer.spec.ts` (UI) |
-| 11 | Whole UI switches EN/SW | partial | `e2e/customer.spec.ts` covers public pages, auth, navigation, dashboard. Several in-app page bodies and the admin console are still English. |
+| 11 | Whole UI switches EN/SW | pass (customer-facing) | `e2e/customer.spec.ts` checks public pages, auth, dashboard, wallet, contacts, settings, composer, sender IDs and reports in Kiswahili. Admin console is English by decision B10. |
 | 12 | Scheduled campaigns at EAT time; pause/cancel release holds | pass | `messaging.test.ts` |
 | 13 | 100,000-recipient campaign queues without blocking | todo | M10 load script |
 | 14 | Password reset; staff need 2FA; lockout | pass | `auth.test.ts`, `e2e/admin.spec.ts` |

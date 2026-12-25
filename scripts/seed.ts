@@ -1,13 +1,20 @@
 /**
  * Seed data: network prefixes (unverified), placeholder prices, the mock provider and routes, scam patterns,
  * an exchange rate placeholder, and the first super admin. Safe to run more than once.
- *   pnpm db:seed            # base data + admin
- *   pnpm db:seed -- --demo  # also a demo customer with contacts (development only)
+ *   pnpm db:seed               # base data + staff; outside production also the demo customers below
+ *   pnpm db:seed -- --no-demo  # base data + first super admin only
+ * Demo data (never in production): support and finance staff, a TZS and a USD demo customer, each with an
+ * owner and an agent, contacts in groups, and one completed demo campaign with delivery reports.
+ * All demo passwords are printed at the end: CHANGE THEM BEFORE PRODUCTION.
  */
 import { DEFAULT_TZ_PREFIXES, NETWORKS, type NetworkCode } from '@photoasms/core';
 import { loadEnv } from '@photoasms/config';
 import { prisma } from '@photoasms/db';
-import { auth, contacts, MemoryQueue, createContext, payments, SYSTEM } from '@photoasms/services';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { LocalStorageProvider, LogEmailProvider, MockPayment, MockProvider, type RawCallback } from '@photoasms/providers';
+import { auth, contacts, MemoryQueue, createContext, messaging, payments, runJob, SYSTEM, type Ctx, type Principal } from '@photoasms/services';
 
 const env = loadEnv();
 const ctx = createContext({ env, queue: new MemoryQueue() });
@@ -52,27 +59,89 @@ async function main() {
   await auth.createStaff(ctx, SYSTEM, { email, name: 'Super admin', role: 'super_admin', password });
   console.info(`Super admin: ${email} (set up 2FA at first login)`);
 
-  if (process.argv.includes('--demo')) {
-    if (env.NODE_ENV === 'production') throw new Error('No demo data in production');
-    const phone = '+255754000123';
-    let user = await prisma.user.findUnique({ where: { phoneE164: phone } });
-    if (!user) {
-      const s = await auth.signUp(ctx, { identifier: phone, password: 'Demo1234' });
-      await auth.verifySignUp(ctx, { identifier: phone, code: s.devCode! });
-      user = await prisma.user.findUniqueOrThrow({ where: { phoneE164: phone } });
-      const acc = await auth.createAccount(ctx, user.id, { name: 'Duka la Demo', type: 'shop', tin: '100-200-300', currency: 'TZS', acceptTerms: true });
-      const p = { userId: user.id, accountId: acc.id, role: 'owner' as const, staffRole: null };
-      const g = await contacts.createGroup(ctx, p, 'Wateja wa kawaida');
-      const names = ['Amina', 'Baraka', 'Chausiku', 'Daudi', 'Esther', 'Faraji', 'Grace', 'Hamisi'];
-      const pre = ['75', '68', '65', '62', '73', '76', '69', '71'];
-      for (let i = 0; i < names.length; i++) await contacts.createContact(ctx, p, { phone: `0${pre[i]}${String(5100000 + i * 37)}`, firstName: names[i], groupIds: [g.id] });
-      void payments;
-      await prisma.ledgerTransaction.create({ data: { kind: 'adjustment', idempotencyKey: `demo-credit:${acc.id}`, memo: 'Demo credit', entries: { create: [{ ledgerAccount: 'customer_available', amountMicros: 50_000_000_000n, currency: 'TZS', walletId: (await prisma.wallet.findUniqueOrThrow({ where: { accountId: acc.id } })).id }, { ledgerAccount: 'adjustments', amountMicros: -50_000_000_000n, currency: 'TZS' }] } } });
-      await prisma.account.update({ where: { id: acc.id }, data: { testCreditOnly: false } });
-      console.info(`Demo customer: ${phone} / Demo1234 (TZS 50,000 demo credit)`);
-    }
-  }
+  const wantDemo = env.NODE_ENV !== 'production' && !process.argv.includes('--no-demo');
+  if (process.argv.includes('--demo') && env.NODE_ENV === 'production') throw new Error('No demo data in production');
+  if (wantDemo) await seedDemo(password);
   console.info('Seed complete. Prices and prefixes are placeholders: review them in the admin console.');
+}
+
+const DEMO_PASSWORD = 'Demo1234';
+
+/** Demo staff, customers, contacts and one finished campaign. Idempotent: skipped if the demo owner exists. */
+async function seedDemo(adminPassword: string) {
+  const logins: string[] = [];
+  for (const [email, name, role] of [['support@photoasms.local', 'Support (demo)', 'support'], ['finance@photoasms.local', 'Finance (demo)', 'finance']] as const) {
+    await auth.createStaff(ctx, SYSTEM, { email, name, role, password: adminPassword });
+    logins.push(`  ${role.padEnd(12)} ${email} / ${adminPassword} (staff: set up 2FA at first login)`);
+  }
+  const finance = await prisma.user.findUniqueOrThrow({ where: { email: 'finance@photoasms.local' } });
+  const financeP: Principal = { userId: finance.id, accountId: null, role: null, staffRole: 'finance' };
+
+  // A context with in-process mocks so the demo campaign finishes during seeding.
+  const dlrs: RawCallback[] = [];
+  const queue = new MemoryQueue();
+  const demoCtx: Ctx = { ...ctx, queue, sms: new MockProvider({ dlrSink: (r) => void dlrs.push(r) }), payments: new MockPayment({}), email: new LogEmailProvider(), storage: new LocalStorageProvider(mkdtempSync(path.join(tmpdir(), 'photoasms-seed-')), env.SESSION_SECRET, env.API_URL) };
+
+  const customers = [
+    { currency: 'TZS' as const, name: 'Duka la Demo', type: 'shop', owner: '+255754000123', agent: '+255754000124', group: 'Wateja wa kawaida', topUp: '50000' },
+    { currency: 'USD' as const, name: 'Demo Safaris Ltd', type: 'company', owner: '+255754000223', agent: '+255754000224', group: 'Tour guests', topUp: '100' },
+  ];
+  for (const c of customers) {
+    if (await prisma.user.findUnique({ where: { phoneE164: c.owner } })) {
+      logins.push(`  ${c.currency} owner    ${c.owner} / ${DEMO_PASSWORD} (already seeded)`, `  ${c.currency} agent    ${c.agent} / ${DEMO_PASSWORD}`);
+      continue;
+    }
+    const s = await auth.signUp(demoCtx, { identifier: c.owner, password: DEMO_PASSWORD });
+    const session = await auth.verifySignUp(demoCtx, { identifier: c.owner, code: s.devCode! });
+    const owner = await prisma.user.findUniqueOrThrow({ where: { phoneE164: c.owner } });
+    const acc = await auth.createAccount(demoCtx, owner.id, { name: c.name, type: c.type, tin: c.currency === 'TZS' ? '100-200-300' : '400-500-600', currency: c.currency, acceptTerms: true });
+    // Older than the new-account window, so the demo campaign is not held by the new-account limits.
+    await prisma.account.update({ where: { id: acc.id }, data: { createdAt: new Date(Date.now() - 60 * 86400_000), testCreditOnly: false } });
+    await prisma.session.update({ where: { id: (await auth.principalFromSession(demoCtx, session.sessionId)).sessionId! }, data: { accountId: acc.id } });
+    const p = await auth.principalFromSession(demoCtx, session.sessionId);
+
+    const a = await auth.signUp(demoCtx, { identifier: c.agent, password: DEMO_PASSWORD });
+    await auth.verifySignUp(demoCtx, { identifier: c.agent, code: a.devCode! });
+    const agent = await prisma.user.findUniqueOrThrow({ where: { phoneE164: c.agent } });
+    await prisma.membership.create({ data: { userId: agent.id, accountId: acc.id, role: 'agent' } });
+
+    // Top-up: TZS by mock mobile money, USD by a bank transfer approved by the finance user.
+    if (c.currency === 'TZS') {
+      const payCallbacks: RawCallback[] = [];
+      const payCtx: Ctx = { ...demoCtx, payments: new MockPayment({ callbackSink: (r) => void payCallbacks.push(r) }) };
+      await payments.startMobileTopUp(payCtx, p, { amount: c.topUp, msisdn: c.owner });
+      await new Promise((r) => setTimeout(r, 20));
+      for (const cb of payCallbacks) await payments.handlePaymentCallback(payCtx, cb);
+    } else {
+      const bank = await payments.requestBankTransfer(demoCtx, p, { amount: c.topUp, bankRef: 'DEMO-TT-0001' });
+      await payments.approveBankTransfer(demoCtx, financeP, (bank as { id: string }).id);
+    }
+
+    const g = await contacts.createGroup(demoCtx, p, c.group);
+    const names = c.currency === 'TZS' ? ['Amina', 'Baraka', 'Chausiku', 'Daudi', 'Esther', 'Faraji', 'Grace', 'Hamisi'] : ['Anna', 'Ben', 'Clara', 'David', 'Eva', 'Felix'];
+    const pre = ['75', '68', '65', '62', '73', '76', '69', '71'];
+    for (let i = 0; i < names.length; i++) await contacts.createContact(demoCtx, p, { phone: `0${pre[i]}${String((c.currency === 'TZS' ? 5_100_000 : 6_200_000) + i * 37)}`, firstName: names[i], groupIds: [g.id] });
+
+    const body = c.currency === 'TZS' ? 'Habari {first_name}, karibu Duka la Demo. Bidhaa mpya zimefika leo!' : 'Hello {first_name}, your safari pickup is confirmed for 07:00 tomorrow.';
+    const { campaign } = await messaging.createCampaign(demoCtx, p, { name: c.currency === 'TZS' ? 'Bidhaa mpya (demo)' : 'Pickup reminder (demo)', body, messageType: 'transactional', recipients: { groupIds: [g.id] }, confirm: true });
+    if (campaign.status === 'pending_review') {
+      const support = await prisma.user.findUniqueOrThrow({ where: { email: 'support@photoasms.local' } });
+      await messaging.decideReview(demoCtx, { userId: support.id, accountId: null, role: null, staffRole: 'support' }, campaign.id, 'approve', 'demo data');
+    }
+    for (let i = 0; i < 10; i++) {
+      await new Promise((r) => setTimeout(r, 5));
+      const ran = await queue.drain((n, d) => runJob(demoCtx, n, d));
+      let handled = 0;
+      while (dlrs.length) {
+        await messaging.handleDeliveryReport(demoCtx, dlrs.shift()!);
+        handled++;
+      }
+      if (!ran && !handled) break;
+    }
+    const done = await prisma.campaign.findUniqueOrThrow({ where: { id: campaign.id } });
+    logins.push(`  ${c.currency} owner    ${c.owner} / ${DEMO_PASSWORD} (${c.name}; demo campaign ${done.status})`, `  ${c.currency} agent    ${c.agent} / ${DEMO_PASSWORD}`);
+  }
+  console.info(['', 'Demo logins (CHANGE BEFORE PRODUCTION):', ...logins, ''].join('\n'));
 }
 
 main()

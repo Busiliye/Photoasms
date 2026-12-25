@@ -160,7 +160,7 @@ export async function login(ctx: Ctx, input: { identifier: string; password: str
 export async function createSession(ctx: Ctx, userId: string, accountId: string | null, meta: { ip?: string; userAgent?: string }, mfaPassed: boolean) {
   const sessionId = randomToken(32);
   await ctx.db.session.create({
-    data: { id: sha256(sessionId), userId, accountId, ip: meta.ip, userAgent: meta.userAgent?.slice(0, 300), mfaPassed, expiresAt: new Date(now(ctx).getTime() + SESSION_TTL_HOURS * 3600_000) },
+    data: { id: sha256(sessionId), userId, accountId, ip: meta.ip, userAgent: meta.userAgent?.slice(0, 300), mfaPassed, createdAt: now(ctx), lastSeenAt: now(ctx), expiresAt: new Date(now(ctx).getTime() + SESSION_TTL_HOURS * 3600_000) },
   });
   return { sessionId };
 }
@@ -365,7 +365,7 @@ export async function impersonate(ctx: Ctx, staff: Principal, accountId: string,
   const acc = await ctx.db.account.findUnique({ where: { id: accountId } });
   if (!acc) throw notFound('Account');
   const sessionId = randomToken(32);
-  await ctx.db.session.create({ data: { id: sha256(sessionId), userId: staff.userId!, accountId, impersonatorId: staff.userId, mfaPassed: true, ip: meta.ip, userAgent: meta.userAgent, expiresAt: new Date(now(ctx).getTime() + 3600_000) } });
+  await ctx.db.session.create({ data: { id: sha256(sessionId), userId: staff.userId!, accountId, impersonatorId: staff.userId, mfaPassed: true, ip: meta.ip, userAgent: meta.userAgent, createdAt: now(ctx), lastSeenAt: now(ctx), expiresAt: new Date(now(ctx).getTime() + 3600_000) } });
   await audit(ctx, { type: 'staff', userId: staff.userId, ip: meta.ip }, 'staff.impersonate', 'Account', accountId, null, { readOnly: true }, accountId);
   return { sessionId };
 }

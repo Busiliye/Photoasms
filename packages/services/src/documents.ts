@@ -1,6 +1,5 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
 import { formatMoney, money, type Currency } from '@photoasms/core';
 import { now, type Ctx } from './context';
@@ -11,8 +10,18 @@ import { getSetting } from './settings';
 const NAVY = rgb(1 / 255, 50 / 255, 106 / 255);
 const ORANGE = rgb(194 / 255, 65 / 255, 12 / 255);
 const GREY = rgb(0.3, 0.33, 0.38);
-const here = path.dirname(fileURLToPath(import.meta.url));
-const LOGO = path.resolve(here, '../../../brand/PHOTOASMS_logo_pdf.png');
+// Works from the repo root, from any app folder (apps/web, apps/api) and inside the Docker image.
+const LOGO_CANDIDATES = [process.env.BRAND_DIR, path.resolve(process.cwd(), 'brand'), path.resolve(process.cwd(), '../../brand')].filter(Boolean).map((d) => path.join(d!, 'PHOTOASMS_logo_pdf.png'));
+async function readLogo(): Promise<Buffer> {
+  for (const f of LOGO_CANDIDATES) {
+    try {
+      return await readFile(f);
+    } catch {
+      /* try next */
+    }
+  }
+  throw new Error('logo not found');
+}
 
 /** pdf-lib standard fonts only encode WinAnsi; replace anything else so a customer name never breaks a PDF. */
 const safe = (s: string) => s.replace(/[^\x20-\x7E\u00A0-\u00FF]/g, '?');
@@ -23,7 +32,7 @@ async function base(title: string) {
   const font = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
   try {
-    const png = await pdf.embedPng(await readFile(LOGO));
+    const png = await pdf.embedPng(await readLogo());
     const w = 170;
     page.drawImage(png, { x: 40, y: 842 - 40 - (png.height * w) / png.width, width: w, height: (png.height * w) / png.width });
   } catch {

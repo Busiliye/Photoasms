@@ -1,0 +1,38 @@
+import Link from 'next/link';
+import { messaging } from '@photoasms/services';
+import { Badge, Button, Card, PageTitle, Table, when } from '@/components/ui';
+import { fmt, getCtx, requireCustomer } from '@/lib/server';
+
+export const metadata = { title: 'Messages' };
+const STATUSES = ['', 'queued', 'sent', 'delivered', 'failed', 'rejected', 'expired', 'cancelled'];
+
+export default async function Messages({ searchParams }: { searchParams: Promise<{ id?: string; status?: string; to?: string; campaignId?: string; cursor?: string }> }) {
+  const p = await requireCustomer();
+  const sp = await searchParams;
+  const ctx = getCtx();
+  const detail = sp.id ? await messaging.getMessage(ctx, p, sp.id).catch(() => null) : null;
+  const r = await messaging.listMessages(ctx, p, { status: sp.status || undefined, to: sp.to || undefined, campaignId: sp.campaignId || undefined, cursor: sp.cursor, limit: 50 });
+  const q = (extra: Record<string, string>) => `/app/messages?${new URLSearchParams({ ...(sp.status ? { status: sp.status } : {}), ...(sp.to ? { to: sp.to } : {}), ...(sp.campaignId ? { campaignId: sp.campaignId } : {}), ...extra })}`;
+  return (
+    <>
+      <PageTitle>Messages</PageTitle>
+      {detail && (
+        <Card title={`Message to ${detail.toE164}`} className="mb-4">
+          <p className="whitespace-pre-wrap rounded-lg bg-slate-50 p-3 text-sm">{detail.body}</p>
+          <p className="mt-2 text-sm">Status <Badge>{detail.status}</Badge> · {detail.network ?? 'unknown network'} · {detail.segments} segment(s) · {fmt(detail.priceMicros, detail.currency)} · sender {detail.senderName}</p>
+          <Table head={['Time', 'Event', 'Detail']} rows={detail.events.map((e) => [when(e.at), e.status, e.detail ?? ''])} empty="No events yet." />
+        </Card>
+      )}
+      <Card>
+        <form className="mb-3 grid gap-2 sm:grid-cols-4" action="/app/messages">
+          <input name="to" defaultValue={sp.to} placeholder="Phone number" className="rounded-lg border border-slate-300 px-3 py-2" aria-label="Phone number" />
+          <select name="status" defaultValue={sp.status ?? ''} className="rounded-lg border border-slate-300 bg-white px-3 py-2" aria-label="Status">{STATUSES.map((s) => <option key={s} value={s}>{s || 'Any status'}</option>)}</select>
+          {sp.campaignId && <input type="hidden" name="campaignId" value={sp.campaignId} />}
+          <Button kind="navy">Filter</Button>
+        </form>
+        <Table head={['To', 'Network', 'Status', 'Segments', 'Price', 'Sent']} rows={r.items.map((m) => [<Link key={m.id} href={q({ id: m.id })} className="font-mono text-navy underline">{m.toE164}</Link>, m.network ?? '—', <Badge key="b">{m.status}</Badge>, m.segments, fmt(m.priceMicros, m.currency), when(m.submittedAt ?? m.createdAt)])} empty="No messages match." />
+        {r.nextCursor && <Link className="mt-3 inline-block text-sm text-navy underline" href={q({ cursor: r.nextCursor })}>More →</Link>}
+      </Card>
+    </>
+  );
+}

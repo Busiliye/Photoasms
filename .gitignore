@@ -9,3 +9,7 @@ storage/
 playwright-report
 test-results
 .turbo
+playwright-report/
+test-results/
+apps/web/.next/
+apps/web/tsconfig.tsbuildinfo

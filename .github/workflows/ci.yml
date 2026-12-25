@@ -33,7 +33,17 @@ jobs:
       - run: pnpm contrast
       - run: pnpm audit --prod --audit-level high || true
       - name: E2E (Playwright)
+        env:
+          APP_ENV: development
+          SIGNUP_LIMIT_PER_HOUR: '1000'
+          PW_CHANNEL: chromium
         run: |
           pnpm exec playwright install --with-deps chromium
+          pnpm db:seed
           pnpm --filter @photoasms/web build
+          (pnpm --filter @photoasms/api start &) ; (pnpm --filter @photoasms/worker start &) ; (pnpm --filter @photoasms/web start &)
+          npx wait-on -t 60000 http://localhost:3000/api/health http://localhost:4000/health
           pnpm e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: playwright-report, path: playwright-report }

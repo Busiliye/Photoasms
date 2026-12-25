@@ -215,10 +215,16 @@ export async function listSessions(ctx: Ctx, userId: string) {
 }
 
 // ---------------- Two-factor (TOTP) ----------------
+/** Starts (or resumes) authenticator setup. Refuses when 2FA is already on, so a password-only session cannot replace the secret. */
 export async function beginTotpSetup(ctx: Ctx, userId: string) {
   const user = await ctx.db.user.findUniqueOrThrow({ where: { id: userId } });
-  const secret = generateSecret();
-  await ctx.db.user.update({ where: { id: userId }, data: { totpSecretEnc: encrypt(secret, ctx.config.encryptionKey), totpEnabledAt: null } });
+  if (user.totpEnabledAt) throw new AppError('mfa_already_enabled', 'Two-factor authentication is already on', 409);
+  let secret: string;
+  if (user.totpSecretEnc) secret = decrypt(user.totpSecretEnc, ctx.config.encryptionKey);
+  else {
+    secret = generateSecret();
+    await ctx.db.user.update({ where: { id: userId }, data: { totpSecretEnc: encrypt(secret, ctx.config.encryptionKey) } });
+  }
   const brand = await getSetting(ctx, 'brandName');
   return { secret, uri: generateURI({ issuer: brand, label: user.email ?? user.phoneE164 ?? userId, secret }) };
 }
@@ -272,7 +278,7 @@ export async function requestPasswordReset(ctx: Ctx, identifier: string) {
   if (id.kind === 'phone') return sendOtp(ctx, id.value, 'reset', user.locale);
   const token = randomToken(32);
   await ctx.db.passwordReset.create({ data: { userId: user.id, tokenHash: sha256(token), expiresAt: new Date(now(ctx).getTime() + 3600_000) } });
-  const link = `${ctx.config.appUrl}/${user.locale}/reset?token=${token}`;
+  const link = `${ctx.config.appUrl}/reset?token=${token}`;
   await notifyEmail(ctx, id.value, user.locale === 'sw' ? 'Badilisha nenosiri' : 'Reset your password', user.locale === 'sw' ? `Fungua kiungo hiki ndani ya saa 1 kubadilisha nenosiri: ${link}` : `Open this link within 1 hour to reset your password: ${link}`);
   return ctx.config.nodeEnv === 'production' ? { sent: true as const } : { sent: true as const, devToken: token };
 }

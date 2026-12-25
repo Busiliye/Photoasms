@@ -7,6 +7,8 @@ const bool = z
 
 export const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'staging', 'production']).default('development'),
+  /** Overrides NODE_ENV for app behaviour. Next.js always runs `next start` with NODE_ENV=production, so staging sets APP_ENV=staging. */
+  APP_ENV: z.preprocess((v) => (v === '' ? undefined : v), z.enum(['development', 'test', 'staging', 'production']).optional()),
   APP_URL: z.string().url().default('http://localhost:3000'),
   API_URL: z.string().url().default('http://localhost:4000'),
   DATABASE_URL: z.string().min(1).default('postgres://photoasms:photoasms@localhost:5432/photoasms'),
@@ -47,6 +49,7 @@ let cached: Env | undefined;
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   if (cached && source === process.env) return cached;
   const env = envSchema.parse(source);
+  if (env.APP_ENV) env.NODE_ENV = env.APP_ENV;
   if (env.NODE_ENV === 'production') {
     const problems: string[] = [];
     if (env.SESSION_SECRET.startsWith('dev-only')) problems.push('SESSION_SECRET');

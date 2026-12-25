@@ -20,6 +20,8 @@ export * as documents from './documents';
 export * as reports from './reports';
 export * as admin from './admin';
 export * as support from './support';
+export * as ops from './ops';
+export type { QueueInspector, QueueStats, FailedJob, HealthSnapshot } from './ops';
 export { readSheet, toCsv, toXlsx } from './sheets';
 export { runJob } from './jobs';
 export { createContext, providersFromEnv, MemoryQueue } from './factory';

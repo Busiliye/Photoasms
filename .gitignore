@@ -13,3 +13,4 @@ playwright-report/
 test-results/
 apps/web/.next/
 apps/web/tsconfig.tsbuildinfo
+backups/

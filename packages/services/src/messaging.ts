@@ -1,6 +1,6 @@
 import { calculateSegments, isInQuietHours, nextAllowedSendTime, normalizeTzPhone, optOutLine, parseNumberList, renderTemplate, type NetworkCode, NETWORKS, parseUnits } from '@photoasms/core';
-import type { Campaign, Currency, Message, MessageType, Prisma } from '@photoasms/db';
-import type { RawCallback } from '@photoasms/providers';
+import { Prisma, type Campaign, type Currency, type Message, type MessageType } from '@photoasms/db';
+import type { RawCallback, SubmitResult } from '@photoasms/providers';
 import { now, type Ctx } from './context';
 import { actorOf, ownOnly, requireRole, requireScope, requireWrite, tenant, type Principal } from './access';
 import { AppError, invalid, notFound } from './errors';
@@ -357,14 +357,22 @@ export async function sendMessages(ctx: Ctx, messageIds: string[]) {
   const results = await ctx.sms.send(ready.map((m) => ({ messageId: m.id, to: m.toE164, from: m.senderName, body: m.body, network: m.network as NetworkCode | null })));
   const byId = new Map(results.map((r) => [r.messageId, r]));
   const retry: string[] = [];
-  let sent = 0;
+  // Accepted messages: one UPDATE for the whole batch plus one insert of their events.
+  const accepted = ready.filter((m) => byId.get(m.id)?.ok);
+  if (accepted.length) {
+    const values = Prisma.join(accepted.map((m) => {
+      const r = byId.get(m.id) as Extract<SubmitResult, { ok: true }>;
+      return Prisma.sql`(${m.id}, ${r.providerMessageId ?? null}, ${r.costMicros ?? null}::bigint)`;
+    }));
+    await ctx.db.$transaction([
+      ctx.db.$executeRaw`UPDATE "Message" AS m SET "status" = 'sent'::"MessageStatus", "providerCode" = ${ctx.sms.code}, "providerMsgId" = v.pid, "submittedAt" = ${t}, "attempts" = m."attempts" + 1, "costMicros" = COALESCE(v.cost, m."costMicros") FROM (VALUES ${values}) AS v(id, pid, cost) WHERE m.id = v.id AND m."status" = 'queued'::"MessageStatus"`,
+      ctx.db.messageEvent.createMany({ data: accepted.map((m) => ({ messageId: m.id, status: 'sent' as const, at: t })) }),
+    ]);
+  }
+  const sent = accepted.length;
   for (const m of ready) {
     const r = byId.get(m.id);
-    if (r?.ok) {
-      sent++;
-      await ctx.db.message.update({ where: { id: m.id }, data: { status: 'sent', providerCode: ctx.sms.code, providerMsgId: r.providerMessageId, submittedAt: t, attempts: { increment: 1 }, ...(r.costMicros !== undefined ? { costMicros: r.costMicros } : {}), events: { create: { status: 'sent' } } } });
-      continue;
-    }
+    if (r?.ok) continue;
     const attempts = m.attempts + 1;
     const temporary = !r || r.temporary;
     if (temporary && attempts < maxAttempts) {
@@ -410,6 +418,8 @@ const FINAL = new Set(['delivered', 'failed', 'rejected', 'expired']);
 
 export async function handleDeliveryReport(ctx: Ctx, raw: RawCallback) {
   const dedupeKey = `dlr:${ctx.sms.code}:${sha256(JSON.stringify(raw.body ?? {}) + JSON.stringify(raw.query ?? {}))}`;
+  // Look first so an ordinary duplicate is not logged as a database error; the unique key still decides races.
+  if (await ctx.db.rawCallback.findUnique({ where: { dedupeKey }, select: { id: true } })) return { duplicate: true, updated: 0 };
   let rawRow;
   try {
     rawRow = await ctx.db.rawCallback.create({ data: { source: `dlr:${ctx.sms.code}`, headers: raw.headers as Prisma.InputJsonValue, body: ((raw.body ?? raw.query) ?? {}) as Prisma.InputJsonValue, dedupeKey } });

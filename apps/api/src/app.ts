@@ -1,4 +1,4 @@
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyBaseLogger, type FastifyInstance } from 'fastify';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import formbody from '@fastify/formbody';
@@ -6,7 +6,8 @@ import rateLimit from '@fastify/rate-limit';
 import swagger from '@fastify/swagger';
 import swaggerUi from '@fastify/swagger-ui';
 import type { Redis } from 'ioredis';
-import type { Ctx } from '@photoasms/services';
+import { createLogger, loadEnv, reportError, requestIdFrom } from '@photoasms/config';
+import { ops, type Ctx, type QueueInspector } from '@photoasms/services';
 import { sendError } from './util';
 import { v1Routes } from './routes/v1';
 import { callbackRoutes } from './routes/callbacks';
@@ -17,18 +18,33 @@ export interface AppOptions {
   redis?: Redis;
   logger?: boolean;
   queueDepth?: () => Promise<Record<string, number>>;
+  /** BullMQ inspector for /metrics (queue depth and failed jobs). */
+  inspector?: QueueInspector;
+  /** Overrides CALLBACK_TOKEN from the environment (tests). */
+  callbackToken?: string;
 }
 
 export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
+  const log = createLogger('api');
   const app = Fastify({
-    logger: opts.logger ? { level: process.env.LOG_LEVEL ?? 'info', redact: ['req.headers.authorization', 'req.headers.cookie'] } : false,
+    // Structured JSON logs; each line carries the request ID (reqId) so one request can be traced end to end.
+    loggerInstance: opts.logger ? (log as FastifyBaseLogger) : undefined,
+    logger: opts.logger ? undefined : false,
     trustProxy: true,
     bodyLimit: 2 * 1024 * 1024,
-    genReqId: () => crypto.randomUUID(),
+    requestIdHeader: false,
+    genReqId: (req) => requestIdFrom(req.headers['x-request-id']),
+  });
+  app.addHook('onSend', async (req, reply) => {
+    reply.header('x-request-id', req.id);
   });
   // Validation is done with zod inside each handler; the JSON Schemas are for the OpenAPI document only.
   app.setValidatorCompiler(() => () => true);
-  app.setErrorHandler((e, _req, reply) => sendError(reply, e));
+  app.setErrorHandler((e, req, reply) => {
+    const status = (e as { statusCode?: number; status?: number }).statusCode ?? (e as { status?: number }).status ?? 500;
+    if (status >= 500) void reportError(log, e, { requestId: req.id, method: req.method, route: req.routeOptions?.url });
+    return sendError(reply, e);
+  });
   app.setNotFoundHandler((_req, reply) => reply.status(404).send({ error: { code: 'not_found', message: 'Route not found' } }));
 
   await app.register(helmet, { contentSecurityPolicy: false });
@@ -63,12 +79,22 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     }
   });
 
+  // Prometheus metrics. Open outside production; in production it needs METRICS_TOKEN as a Bearer token.
+  app.get('/metrics', { schema: { hide: true } }, async (req, reply) => {
+    const env = loadEnv();
+    const token = env.METRICS_TOKEN;
+    const given = req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.slice(7) : undefined;
+    if (token ? given !== token : env.NODE_ENV === 'production') return reply.status(404).send({ error: { code: 'not_found', message: 'Route not found' } });
+    const snap = await ops.healthSnapshot(opts.ctx, opts.inspector);
+    return reply.type('text/plain; version=0.0.4').send(ops.metricsText(snap));
+  });
+
   await app.register((i, _o, done) => {
     v1Routes(i, opts.ctx);
     done();
   });
   await app.register((i, _o, done) => {
-    callbackRoutes(i, opts.ctx);
+    callbackRoutes(i, opts.ctx, opts.callbackToken ?? loadEnv().CALLBACK_TOKEN);
     done();
   });
   await app.register((i, _o, done) => {

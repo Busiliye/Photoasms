@@ -1,15 +1,16 @@
 import { Worker, type Job } from 'bullmq';
-import { loadEnv } from '@photoasms/config';
+import { createLogger, loadEnv, reportError } from '@photoasms/config';
 import { prisma } from '@photoasms/db';
 import { BullJobQueue, PREFIX, QUEUES, redisConnection, type QueueName } from '@photoasms/queue';
-import { createContext, messaging, runJob, type Ctx, type JobName } from '@photoasms/services';
+import { createContext, messaging, ops, runJob, type Ctx, type JobName } from '@photoasms/services';
 import { createServer } from 'node:http';
 
 const env = loadEnv();
+const log = createLogger('worker');
 const connection = redisConnection(env.REDIS_URL);
 const queue = new BullJobQueue(connection);
 // The mock SMS provider "calls back" with delivery reports; in the worker we hand them straight to the DLR handler.
-const ctx: Ctx = createContext({ env, queue, hooks: { onDlr: async (raw) => void (await messaging.handleDeliveryReport(ctx, raw).catch((e) => console.error('[dlr]', e))) } });
+const ctx: Ctx = createContext({ env, queue, hooks: { onDlr: async (raw) => void (await messaging.handleDeliveryReport(ctx, raw).catch((e) => reportError(log, e, { source: 'mock DLR' }))) } });
 
 const CONCURRENCY: Record<QueueName, number> = { campaigns: 2, send: 8, dlr: 4, webhooks: 8, payments: 1, maintenance: 2 };
 
@@ -20,14 +21,22 @@ const workers = (Object.keys(QUEUES) as QueueName[]).map(
       async (job: Job) => {
         const started = Date.now();
         const result = await runJob(ctx, job.name as JobName, job.data as Record<string, unknown>);
-        if (Date.now() - started > 5000) console.info(`[worker] ${job.name} took ${Date.now() - started}ms`);
+        const ms = Date.now() - started;
+        log[ms > 5000 ? 'warn' : 'debug']({ job: job.name, jobId: job.id, queue: name, ms }, 'job done');
         // BullMQ stores results as JSON: convert BigInt amounts to strings.
         return result === undefined ? null : JSON.parse(JSON.stringify(result, (_k, v) => (typeof v === 'bigint' ? v.toString() : v)));
       },
       { connection: redisConnection(env.REDIS_URL), prefix: PREFIX, concurrency: CONCURRENCY[name], ...(name === 'send' ? { limiter: { max: 20, duration: 1000 } } : {}) },
     ),
 );
-for (const w of workers) w.on('failed', (job, err) => console.error(`[worker] ${job?.name} failed: ${err.message}`));
+for (const w of workers) {
+  w.on('failed', (job, err) => {
+    const final = !job || job.attemptsMade >= (job.opts.attempts ?? 1);
+    if (final) void reportError(log, err, { job: job?.name, jobId: job?.id, attempts: job?.attemptsMade });
+    else log.warn({ job: job?.name, jobId: job.id, attempts: job.attemptsMade, err: err.message }, 'job failed, will retry');
+  });
+}
+process.on('unhandledRejection', (e) => void reportError(log, e, { source: 'unhandledRejection' }));
 
 /** Repeating jobs (times in EAT, stored as UTC cron). */
 async function schedule() {
@@ -44,10 +53,16 @@ async function schedule() {
 }
 
 // Health endpoint for Docker / Caddy checks.
-const health = createServer(async (_req, res) => {
+const health = createServer(async (req, res) => {
   try {
     await prisma.$queryRaw`SELECT 1`;
     await connection.ping();
+    if (req.url === '/details') {
+      // Local-only detail (the port is not published by Docker Compose): queue counts and recent failures.
+      const snap = await ops.healthSnapshot(ctx, queue);
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ status: 'ok', service: 'worker', queues: snap.queues.stats, failedJobs: snap.failedJobs.length }));
+      return;
+    }
     res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ status: 'ok', service: 'worker' }));
   } catch (e) {
     res.writeHead(503, { 'Content-Type': 'application/json' }).end(JSON.stringify({ status: 'error', error: (e as Error).message }));
@@ -55,10 +70,10 @@ const health = createServer(async (_req, res) => {
 });
 
 await schedule();
-health.listen(Number(process.env.WORKER_HEALTH_PORT ?? 4100), () => console.info(`[worker] running; health on :${process.env.WORKER_HEALTH_PORT ?? 4100}`));
+health.listen(Number(process.env.WORKER_HEALTH_PORT ?? 4100), () => log.info({ port: Number(process.env.WORKER_HEALTH_PORT ?? 4100) }, 'worker running'));
 
 async function shutdown() {
-  console.info('[worker] shutting down');
+  log.info('worker shutting down');
   await Promise.all(workers.map((w) => w.close()));
   await queue.close();
   await prisma.$disconnect();

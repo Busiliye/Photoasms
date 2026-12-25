@@ -315,7 +315,11 @@ export async function addPlatformSuppression(ctx: Ctx, staff: Principal, numbers
 
 /** Returns the set of numbers that must not be messaged by this account (account + platform-wide). */
 export async function suppressedSet(ctx: Ctx, accountId: string, numbers: string[]): Promise<Set<string>> {
-  if (!numbers.length) return new Set();
-  const rows = await ctx.db.suppression.findMany({ where: { phoneE164: { in: numbers }, OR: [{ accountId }, { accountId: null }] }, select: { phoneE164: true } });
-  return new Set(rows.map((r) => r.phoneE164));
+  const out = new Set<string>();
+  // PostgreSQL allows at most 32,767 bind values per statement, so large campaigns are checked in chunks.
+  for (let i = 0; i < numbers.length; i += 10_000) {
+    const rows = await ctx.db.suppression.findMany({ where: { phoneE164: { in: numbers.slice(i, i + 10_000) }, OR: [{ accountId }, { accountId: null }] }, select: { phoneE164: true } });
+    for (const r of rows) out.add(r.phoneE164);
+  }
+  return out;
 }

@@ -345,4 +345,11 @@ describe('M6 compose and sending pipeline', () => {
     expect(webhooks.verifySignature('wrong', last.body, last.sig)).toBe(false);
     expect(JSON.parse(last.body).data.status).toBe('delivered');
   });
+  it('suppression checks work for campaigns larger than the database parameter limit (found by the load test)', async () => {
+    const c = await newCustomer(h);
+    const numbers = Array.from({ length: 40_000 }, (_, i) => `+25575${String(1_000_000 + i).padStart(7, '0')}`);
+    await db.suppression.create({ data: { accountId: c.account.id, phoneE164: numbers[35_000]!, reason: 'stop' } });
+    const s = await contacts.suppressedSet(h.ctx, c.account.id, numbers);
+    expect([...s]).toEqual([numbers[35_000]]);
+  });
 });

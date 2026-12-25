@@ -1,6 +1,6 @@
 import { Queue, type JobsOptions } from 'bullmq';
 import { Redis } from 'ioredis';
-import type { JobName, JobOptions, JobQueue } from '@photoasms/services';
+import type { FailedJob, JobName, JobOptions, JobQueue, QueueInspector, QueueStats } from '@photoasms/services';
 
 /** Queue names: one BullMQ queue per kind of work so a slow queue never blocks the others. */
 export const QUEUES = {
@@ -26,7 +26,7 @@ export function redisConnection(url: string) {
 export const PREFIX = 'photoasms';
 
 /** Producer used by the API, web app and worker. */
-export class BullJobQueue implements JobQueue {
+export class BullJobQueue implements JobQueue, QueueInspector {
   private readonly queues = new Map<QueueName, Queue>();
   constructor(private readonly connection: Redis) {}
 
@@ -60,6 +60,19 @@ export class BullJobQueue implements JobQueue {
       out[`${name}_failed`] = c.failed ?? 0;
     }
     return out;
+  }
+
+  async stats(): Promise<QueueStats[]> {
+    return Promise.all((Object.keys(QUEUES) as QueueName[]).map(async (name) => {
+      const c = await this.get(name).getJobCounts('waiting', 'delayed', 'active', 'failed');
+      return { name, waiting: c.waiting ?? 0, delayed: c.delayed ?? 0, active: c.active ?? 0, failed: c.failed ?? 0 };
+    }));
+  }
+
+  /** Most recent failed jobs across all queues (newest first). Job data is not returned: it can hold phone numbers. */
+  async failed(limit = 20): Promise<FailedJob[]> {
+    const all = await Promise.all((Object.keys(QUEUES) as QueueName[]).map(async (name) => (await this.get(name).getFailed(0, limit - 1)).map((j) => ({ queue: name, name: j.name, id: j.id, failedReason: j.failedReason?.slice(0, 300), attemptsMade: j.attemptsMade, at: j.finishedOn ?? j.timestamp }))));
+    return all.flat().sort((a, b) => (b.at ?? 0) - (a.at ?? 0)).slice(0, limit);
   }
 
   async close() {

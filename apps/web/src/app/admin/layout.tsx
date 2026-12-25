@@ -16,6 +16,7 @@ const LINKS: [string, string, string[]][] = [
   ['/admin/content', 'Content & opt-outs', ['support']],
   ['/admin/tickets', 'Tickets', ['support']],
   ['/admin/audit', 'Audit log', []],
+  ['/admin/health', 'System health', ['support', 'finance']],
   ['/admin/staff', 'Staff', ['__super']],
   ['/admin/settings', 'Settings', ['__super']],
 ];

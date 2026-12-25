@@ -31,6 +31,12 @@ export function getRedis(): Redis {
   return g.__photoasms!.redis!;
 }
 
+/** BullMQ inspector for the admin health page. */
+export function queueInspector() {
+  getCtx();
+  return g.__photoasms!.queue!;
+}
+
 export function queueDepth() {
   getCtx();
   return g.__photoasms!.queue!.depth();

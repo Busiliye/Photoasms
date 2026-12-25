@@ -43,6 +43,8 @@ export async function handlePaymentCallback(ctx: Ctx, raw: RawCallback) {
     throw invalid('Malformed payment callback');
   }
   const dedupeKey = `payment:${ctx.payments.code}:${update.eventId}`;
+  // Look first so an ordinary duplicate is not logged as a database error; the unique key still decides races.
+  if (await ctx.db.rawCallback.findUnique({ where: { dedupeKey }, select: { id: true } })) return { duplicate: true };
   let rawRow;
   try {
     rawRow = await ctx.db.rawCallback.create({ data: { source: `payment:${ctx.payments.code}`, headers: raw.headers as Prisma.InputJsonValue, body: (raw.body ?? {}) as Prisma.InputJsonValue, dedupeKey } });

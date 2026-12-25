@@ -229,6 +229,10 @@ model Wallet {
   id        String   @id @default(cuid())
   accountId String   @unique
   currency  Currency
+  /// Running balances kept by a database trigger on LedgerEntry (the entries stay the source of truth;
+  /// reconciliation compares the two). Avoids summing every entry on each hold or settlement.
+  availableMicros BigInt @default(0)
+  heldMicros      BigInt @default(0)
   createdAt DateTime @default(now())
   account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
   entries   LedgerEntry[]

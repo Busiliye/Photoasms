@@ -32,6 +32,7 @@
     "@photoasms/config": "workspace:*",
     "@photoasms/core": "workspace:*",
     "@photoasms/db": "workspace:*",
+    "@photoasms/providers": "workspace:*",
     "@photoasms/services": "workspace:*",
     "@playwright/test": "~1.56.1",
     "@types/node": "^22.20.8",

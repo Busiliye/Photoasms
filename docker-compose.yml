@@ -68,6 +68,19 @@ services:
     volumes: [./Caddyfile:/etc/caddy/Caddyfile:ro, caddydata:/data, caddyconfig:/config]
     depends_on: [web, api]
 
+  # Daily database + files backup at 02:00 EAT (23:00 UTC), kept 14 days in ./backups. Copy that folder off the server.
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://photoasms:${POSTGRES_PASSWORD:-photoasms}@postgres:5432/photoasms
+      BACKUP_DIR: /backups
+      STORAGE_DIR: /storage
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+    volumes: [./ops:/ops:ro, ./backups:/backups, storage:/storage:ro]
+    command: ["sh", "-c", "echo '0 23 * * * sh /ops/backup.sh >> /backups/backup.log 2>&1' | crontab - && crond -f -l 8"]
+    depends_on: { postgres: { condition: service_healthy } }
+
   mailpit:
     image: axllent/mailpit:latest
     profiles: ["dev"]

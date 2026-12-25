@@ -37,7 +37,13 @@ export const envSchema = z.object({
   S3_BUCKET: z.string().optional(),
   S3_ACCESS_KEY: z.string().optional(),
   S3_SECRET_KEY: z.string().optional(),
-  ERROR_TRACKING_DSN: z.string().optional(),
+  ERROR_TRACKING_DSN: z.preprocess((v) => (v === '' ? undefined : v), z.string().url().optional()),
+  /** Secret every provider callback URL must carry as ?token=… (required in production with real providers). */
+  CALLBACK_TOKEN: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(24).optional()),
+  /** Bearer token for GET /metrics on the API. Without it, /metrics is only open outside production. */
+  METRICS_TOKEN: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(16).optional()),
+  /** Production refuses the mock SMS and payment providers unless this is true (a demo server only). */
+  ALLOW_MOCK_PROVIDERS: bool,
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
 });
 
@@ -54,7 +60,13 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     const problems: string[] = [];
     if (env.SESSION_SECRET.startsWith('dev-only')) problems.push('SESSION_SECRET');
     if (/^0+$/.test(env.ENCRYPTION_KEY)) problems.push('ENCRYPTION_KEY');
-    if (problems.length) throw new Error(`Insecure production config: set ${problems.join(', ')}`);
+    if (!env.ALLOW_MOCK_PROVIDERS) {
+      if (env.SMS_PROVIDER === 'mock') problems.push('SMS_PROVIDER (still mock)');
+      if (env.PAYMENT_PROVIDER === 'mock') problems.push('PAYMENT_PROVIDER (still mock)');
+    }
+    if ((env.SMS_PROVIDER !== 'mock' || env.PAYMENT_PROVIDER !== 'mock') && !env.CALLBACK_TOKEN) problems.push('CALLBACK_TOKEN');
+    if (env.APP_URL.startsWith('http://') && !/localhost|127\.0\.0\.1/.test(env.APP_URL)) problems.push('APP_URL (must be https)');
+    if (problems.length) throw new Error(`Insecure production config: set ${problems.join(', ')}. For a demo server with mocks, set ALLOW_MOCK_PROVIDERS=true.`);
   }
   if (source === process.env) {
     // Prisma reads DATABASE_URL straight from process.env, so make the validated default visible to it.

@@ -117,6 +117,19 @@ describe('Developer API v1 (test 8 and test 10)', () => {
     expect(pay.statusCode).toBe(422);
   });
 
+  it('with CALLBACK_TOKEN set, callbacks without the token are refused and the token is never stored', async () => {
+    const secured = await buildApp({ ctx: h.ctx, callbackToken: 't'.repeat(32) });
+    const payload = { id: 'nope', status: 'delivered' };
+    expect((await secured.inject({ method: 'POST', url: '/callbacks/sms/mock/dlr', payload })).statusCode).toBe(404);
+    expect((await secured.inject({ method: 'POST', url: '/callbacks/sms/mock/dlr?token=wrong', payload })).statusCode).toBe(404);
+    expect((await secured.inject({ method: 'POST', url: '/callbacks/payments/mock', payload: {} })).statusCode).toBe(404);
+    const ok = await secured.inject({ method: 'POST', url: `/callbacks/sms/mock/dlr?token=${'t'.repeat(32)}`, payload });
+    expect(ok.statusCode).toBe(200);
+    const stored = await db.rawCallback.findMany({ where: { source: 'dlr:mock' } });
+    expect(JSON.stringify(stored)).not.toContain('t'.repeat(32));
+    await secured.close();
+  });
+
   it('serves the OpenAPI document at /v1/docs', async () => {
     const r = await app.inject({ method: 'GET', url: '/v1/docs/json' });
     expect(r.statusCode).toBe(200);

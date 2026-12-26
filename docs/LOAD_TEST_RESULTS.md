@@ -71,3 +71,15 @@ The delivery-report rate depends on how many reports are handled at once (the AP
 - Web probe while the worker ran: not run
 - Status split: delivered 99,974, failed 26
 - Checks: allCreated pass, campaignCompleted pass, holdsSettledForFinalMessages pass
+
+## Run 2026-12-26T00:06:00.164Z
+
+- Recipients: 20,000 (mock provider, 4 CPU cores, 17 GB RAM, one worker process, PostgreSQL and Redis on the same machine)
+- Web request (preview + create + hold): **689 ms**; jobs queued by the request: 1
+- Expansion (worker): 20,000 messages in 4,529 ms (4,416 messages/s)
+- Submission (worker): 20,000 in 5,309 ms (**3,767 messages/s**)
+- Delivery reports: 20,001 in 80,821 ms (247 reports/s, 8 handled at a time)
+- End to end: 91 s
+- Web probe while the worker ran: 357 requests, p50 6 ms, p95 10 ms, max 41 ms, 0 errors
+- Status split: delivered 19,974, failed 26
+- Checks: allCreated pass, campaignCompleted pass, holdsSettledForFinalMessages pass

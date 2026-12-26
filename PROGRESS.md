@@ -14,16 +14,23 @@ Updated: 2026-12-26. Status key: done · partial · todo. "Mock" means it runs e
 | M7 Africa's Talking | done offline | Adapter checked against AT's published status codes (Dec 2026), bulk mode, live/sandbox by env, DLR and inbound parsing, balance check; 4 offline tests with fake HTTP. Not yet run against the real sandbox: needs AT sandbox credentials. Provider balance alert job runs every 30 minutes. |
 | M8 Developer API | done | /v1 messages (single, bulk, status, list), balance, prices, sender IDs, contacts, groups; scoped keys; idempotency; signed webhooks with retries; OpenAPI at /v1/docs. |
 | M9 Web app, admin, public pages | done | Next.js 15: landing, pricing from DB, sign-up/login/2FA/reset, EN/SW, customer area (dashboard checklist, composer with live counter, campaigns, messages, contacts/import, sender IDs, wallet, reports, developers, settings), admin console (dashboard, customers, payments, finance, sender queue, review, pricing/routes/prefixes/FX, content, tickets, audit, staff, settings), terms/privacy drafts, help, support, opt-out page, sitemap/robots/OG, PWA manifest. |
-| M10 Hardening and hand-over | todo | Load test, smoke test, OWASP review, licences, logging/metrics, backups, full docs. |
+| M10 Hardening and hand-over | done | Smoke test (`pnpm smoke`), 100,000-recipient load test (`pnpm load`), wallet running balances by DB trigger, append-only ledger, callback token, production env guard, structured logs with request ids, error reporting, Prometheus `/metrics`, admin System health page, backup/restore scripts (tested) and nightly backup service, staging/production env examples, licence report, audit, OWASP review, demo seed data, TRA fiscal receipt interface (mock), all hand-over docs. |
 
-## Test status (last run 2026-12-26 on this machine)
+## Test status (final check 2026-12-26, from a freshly created, migrated and seeded database)
 
-- Unit + integration (Vitest): 110 of 110 passed.
-- Browser (Playwright, system Chrome, phone-sized viewport): 7 of 7 passed: AT19 sign-up → top-up → first SMS, campaign preview, AT11 language switch, AT10 tenant isolation in the UI, AT14 staff 2FA + sender ID approval + audit (AT9), lockout, password reset.
-- Lint: clean. Typecheck: clean. Contrast check: all pairs pass. Next.js production build: passes.
+- Unit + integration (Vitest): 124 of 124 passed (83 unit, 41 integration).
+- Browser (Playwright, phone-sized viewport): 7 of 7 passed.
+- Smoke test against running api, worker and web: 10 of 10 passed (API send delivered in about 1.5 s).
+- Load test 20,000 recipients (final check): expand 4,416/s, send 3,767/s, DLRs 247/s; 19,974 delivered, 26 failed (mock failure tails); holds settled; web p95 10 ms during the run, 0 errors.
+- Load test 100,000 recipients (earlier the same day): expand 2,489/s, send 3,209/s, DLRs 210/s; all checks pass. See docs/LOAD_TEST_RESULTS.md.
+- Lint, typecheck, Next.js production build: clean. Contrast check: all pairs pass. Licences: all allowed. Audit: 3 advisories, assessed in docs/SECURITY_REVIEW.md.
+- Health: api, worker and web `/health` all OK.
 
 ## Known gaps
 
 - The admin console is English only (decision B10); all customer-facing pages are bilingual.
 - Kiswahili strings need native-speaker review.
 - Nothing has been sent over a real network or paid through a real wallet yet.
+- Docker Compose, Caddy and the Dockerfile could not be run here (no Docker in the build machine). Run `docker compose up` once on the server before go-live.
+- Africa's Talking and AzamPay adapters are tested offline only; run them against the real sandboxes with your keys (GO_LIVE.md steps c and d).
+- TRA fiscal receipts: interface and mock only (decision B13).

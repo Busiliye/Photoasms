@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import path from 'node:path';
 import { z } from 'zod';
 
 const bool = z
@@ -52,8 +54,30 @@ export type Env = z.infer<typeof envSchema>;
 let cached: Env | undefined;
 
 /** Validates process.env once. In production, refuses insecure defaults. */
+/**
+ * Loads the repository's .env (found by walking up from the working directory to the folder with
+ * pnpm-workspace.yaml) into process.env once. Variables already set (by Docker, CI or the shell) win.
+ */
+let dotenvLoaded = false;
+function loadRepoDotenv() {
+  if (dotenvLoaded) return;
+  dotenvLoaded = true;
+  let dir = process.cwd();
+  for (let i = 0; i < 5; i++) {
+    if (existsSync(path.join(dir, 'pnpm-workspace.yaml'))) {
+      const f = path.join(dir, '.env');
+      if (existsSync(f)) process.loadEnvFile(f);
+      return;
+    }
+    const up = path.dirname(dir);
+    if (up === dir) return;
+    dir = up;
+  }
+}
+
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   if (cached && source === process.env) return cached;
+  if (source === process.env) loadRepoDotenv();
   const env = envSchema.parse(source);
   if (env.APP_ENV) env.NODE_ENV = env.APP_ENV;
   if (env.NODE_ENV === 'production') {

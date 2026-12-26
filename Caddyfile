@@ -18,9 +18,12 @@
 {$API_DOMAIN} {
 	encode zstd gzip
 	header -Server
-	# Production: restrict provider callbacks to the providers' published IPs (see GO_LIVE.md), e.g.
-	# @callbacks path /callbacks/*
-	# @notProvider not remote_ip 0.0.0.0/32
-	# respond @notProvider 403
+	# Production: allow provider callbacks only from the providers' published IPs (GO_LIVE.md step d5).
+	# Replace the example ranges with the IPs Africa's Talking and AzamPay give you, then uncomment:
+	# @blockedCallbacks {
+	# 	path /callbacks/*
+	# 	not remote_ip 192.0.2.0/24 198.51.100.0/24
+	# }
+	# respond @blockedCallbacks 403
 	reverse_proxy api:4000
 }

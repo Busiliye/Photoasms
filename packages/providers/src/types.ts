@@ -104,3 +104,30 @@ export interface StorageProvider {
   getSignedUrl(key: string, ttlSeconds: number): Promise<string>;
   delete(key: string): Promise<void>;
 }
+
+// ---------------- Fiscal receipts (TRA) ----------------
+/**
+ * Tanzania Revenue Authority fiscal receipts (EFD/VFD, reported to EFDMS). See COMPLIANCE.md: whether PHOTOASMS
+ * must issue them, and how, is for your tax adviser to confirm. Only a mock exists; the real integration is in ROADMAP.md.
+ */
+export interface FiscalReceiptRequest {
+  /** Our receipt or invoice number (unique). */
+  reference: string;
+  issuedAt: Date;
+  customer: { name: string; tin?: string | null; vrn?: string | null; phone?: string | null };
+  items: { description: string; quantity: number; unitPriceMicros: bigint; vatRateBp: number }[];
+  currency: 'TZS' | 'USD';
+  totalMicros: bigint;
+  vatMicros: bigint;
+}
+export interface FiscalReceiptResult {
+  ok: boolean;
+  /** Receipt number / verification code assigned by the fiscal system, printed on the document. */
+  fiscalNumber?: string;
+  verificationUrl?: string;
+  error?: string;
+}
+export interface FiscalReceiptProvider {
+  readonly code: string;
+  issue(req: FiscalReceiptRequest): Promise<FiscalReceiptResult>;
+}

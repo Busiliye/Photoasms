@@ -5,3 +5,4 @@ export { MockPayment, type MockPaymentOptions } from './payments/mock';
 export { AzamPayProvider, type AzamPayOptions } from './payments/azampay';
 export { LogEmailProvider, SmtpEmailProvider } from './email';
 export { LocalStorageProvider, S3StorageProvider } from './storage';
+export { MockFiscalReceipt } from './fiscal/mock';

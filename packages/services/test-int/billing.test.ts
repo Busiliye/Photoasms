@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { MockPayment } from '@photoasms/providers';
-import { auth, documents, ledger, payments, pricing } from '../src';
+import { auth, documents, ledger, payments, pricing, webhooks } from '../src';
 import { balance, db, makeHarness, newCustomer, resetDb, seedBasics, topUp, type Harness } from './harness';
 
 let h: Harness;
@@ -32,6 +32,19 @@ describe('M3/M4 wallet, ledger and payments', () => {
     expect((await db.payment.findUniqueOrThrow({ where: { id: pay.id } })).status).toBe('succeeded');
     expect((await db.account.findUniqueOrThrow({ where: { id: c.account.id } })).testCreditOnly).toBe(false);
     expect(await ledger.ledgerIsBalanced(db)).toBe(true);
+  });
+
+  it('a successful top-up sends a payment.succeeded webhook event once', async () => {
+    const c = await newCustomer(h);
+    await webhooks.createWebhook(h.ctx, c.p, { url: 'https://hooks.example.com/pay', events: ['payment.succeeded'] });
+    await payments.startMobileTopUp(h.ctx, c.p, { amount: '2500', msisdn: '+255754000333' });
+    await new Promise((r) => setTimeout(r, 5));
+    const cb = h.payCallbacks.shift()!;
+    await payments.handlePaymentCallback(h.ctx, cb);
+    await payments.handlePaymentCallback(h.ctx, cb);
+    const d = await db.webhookDelivery.findMany({ where: { event: 'payment.succeeded' } });
+    expect(d).toHaveLength(1);
+    expect((d[0]!.payload as { data: { amount: string; currency: string } }).data).toMatchObject({ amount: '2500.00', currency: 'TZS' });
   });
 
   it('a failed payment credits nothing; a timed-out payment goes to finance review and a late success still credits', async () => {

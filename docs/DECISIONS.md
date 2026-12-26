@@ -28,3 +28,15 @@ Defaults from the master prompt (section 5). Change any of them here and in the 
 | B8 | `APP_ENV` overrides `NODE_ENV` for app behaviour, because `next start` always sets `NODE_ENV=production`. Staging servers set `APP_ENV=staging`. | Lets staging keep test-mode API keys and development helpers off production. |
 | B9 | One-time secrets (new API keys, webhook signing secrets) are passed to the page in a 60-second httpOnly cookie, never in the URL. | Keeps secrets out of browser history and server logs. |
 | B10 | Every customer-facing page (public site, sign-up, customer area, opt-out page, emails/SMS notifications) is bilingual EN/SW. The staff admin console is English only. | Staff are internal users; translating the console can follow if staff need it. Recorded against acceptance test 11. |
+
+## B11. Wallet running balances kept by a database trigger (M10)
+The load test showed balance checks summing every ledger entry, so each settlement got slower as an account's history grew. Wallets now carry `availableMicros` and `heldMicros`, updated by an `AFTER INSERT` trigger on `LedgerEntry`, so every insert path (services, seeds, scripts) stays consistent. Ledger entries remain the source of truth and are append-only (an `UPDATE` trigger raises an error). `ledgerIsBalanced` and the admin health page compare totals with entries.
+
+## B12. Provider callbacks need a shared token (M10)
+Neither provider signs callbacks in our adapters, and a forged payment or DLR callback would move money. Every callback URL carries `?token=<CALLBACK_TOKEN>`, which is compared in constant time and stripped before storage. Production requires the token when real providers are on. A Caddy IP allowlist is the second layer (GO_LIVE.md).
+
+## B13. TRA fiscal receipts: interface now, integration later (M10)
+Public sources suggest billing systems of VAT-registered sellers must integrate with EFDMS (GN 352J of 2025). The integration depends on the supplier you choose and needs TRA credentials, so only the `FiscalReceiptProvider` interface and a mock exist. Wiring it into receipts is the first roadmap item.
+
+## B14. Demo data by default outside production (M10)
+`pnpm db:seed` creates demo staff and customers unless `NODE_ENV=production` or `--no-demo` is passed, so a fresh development or staging install is usable at once. Production never gets demo data.

@@ -8,6 +8,7 @@ import { postTransaction, walletOf } from './ledger';
 import { audit, type Actor, SYSTEM } from './audit';
 import { randomToken } from './crypto';
 import { notifyEmail, notifySms, notifyStaff } from './notify';
+import { emitEvent } from './webhooks';
 
 const PENDING_CHECK_MINUTES = 5;
 const PENDING_TIMEOUT_MINUTES = 60;
@@ -81,6 +82,8 @@ async function markPaymentSucceeded(ctx: Ctx, paymentId: string, providerRef?: s
     await tx.account.update({ where: { id: payment.accountId }, data: { testCreditOnly: false, lastLowBalanceAlertAt: null } });
   });
   await receiptNotice(ctx, payment.accountId, payment.amountMicros, payment.currency, payment.reference);
+  const units = `${payment.amountMicros / 1_000_000n}.${String(payment.amountMicros % 1_000_000n).padStart(6, '0').slice(0, 2)}`;
+  await emitEvent(ctx, payment.accountId, 'payment.succeeded', { paymentId: payment.id, reference: payment.reference, method: payment.method, amount: units, amountMicros: payment.amountMicros.toString(), currency: payment.currency });
   return true;
 }
 

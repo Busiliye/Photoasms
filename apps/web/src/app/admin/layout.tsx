@@ -1,27 +1,29 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { logoutAction } from '@/app/actions/auth';
+import { AppNav } from '@/components/AppNav';
 import { LocaleSwitch } from '@/components/LocaleSwitch';
+import { ThemeSwitch } from '@/components/ThemeSwitch';
 import { lt, ls } from '@/lib/lt';
 import { requireStaffPage } from '@/lib/server';
 
 export const dynamic = 'force-dynamic';
 
 type L = (en: string, sw: string) => string;
-const LINKS = (L: L): [string, string, string[]][] => [
-  ['/admin', L('Dashboard', 'Dashibodi'), []],
-  ['/admin/customers', L('Customers', 'Wateja'), []],
-  ['/admin/payments', L('Payments', 'Malipo'), ['finance']],
-  ['/admin/finance', L('Finance', 'Fedha'), ['finance', 'support']],
-  ['/admin/senders', L('Sender IDs', 'Majina ya mtumaji'), ['support']],
-  ['/admin/review', L('Review queue', 'Foleni ya ukaguzi'), ['support']],
-  ['/admin/pricing', L('Pricing & routes', 'Bei na njia'), ['finance']],
-  ['/admin/content', L('Content & opt-outs', 'Maudhui na waliojiondoa'), ['support']],
-  ['/admin/tickets', L('Tickets', 'Tiketi'), ['support']],
-  ['/admin/audit', L('Audit log', 'Kumbukumbu za ukaguzi'), []],
-  ['/admin/health', L('System health', 'Afya ya mfumo'), ['support', 'finance']],
-  ['/admin/staff', L('Staff', 'Wafanyakazi'), ['__super']],
-  ['/admin/settings', L('Settings', 'Mipangilio'), ['__super']],
+const LINKS = (L: L): [string, string, string[], string][] => [
+  ['/admin', L('Dashboard', 'Dashibodi'), [], 'home'],
+  ['/admin/customers', L('Customers', 'Wateja'), [], 'customers'],
+  ['/admin/payments', L('Payments', 'Malipo'), ['finance'], 'payments'],
+  ['/admin/finance', L('Finance', 'Fedha'), ['finance', 'support'], 'finance'],
+  ['/admin/senders', L('Sender IDs', 'Majina ya mtumaji'), ['support'], 'senders'],
+  ['/admin/review', L('Review queue', 'Foleni ya ukaguzi'), ['support'], 'review'],
+  ['/admin/pricing', L('Pricing & routes', 'Bei na njia'), ['finance'], 'pricing'],
+  ['/admin/content', L('Content & opt-outs', 'Maudhui na waliojiondoa'), ['support'], 'content'],
+  ['/admin/tickets', L('Tickets', 'Tiketi'), ['support'], 'tickets'],
+  ['/admin/audit', L('Audit log', 'Kumbukumbu za ukaguzi'), [], 'audit'],
+  ['/admin/health', L('System health', 'Afya ya mfumo'), ['support', 'finance'], 'health'],
+  ['/admin/staff', L('Staff', 'Wafanyakazi'), ['__super'], 'staff'],
+  ['/admin/settings', L('Settings', 'Mipangilio'), ['__super'], 'settings'],
 ];
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -37,14 +39,13 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           <div className="flex items-center gap-3 text-sm">
             <span>{S(p.staffRole ?? '')}</span>
             <LocaleSwitch back="/admin" />
+            <ThemeSwitch back="/admin" />
             <form action={logoutAction}><button className="rounded-md border border-white/40 px-2 py-1 text-xs font-semibold">{L('Log out', 'Toka')}</button></form>
           </div>
         </div>
-        <nav aria-label={L('Admin', 'Usimamizi')} className="mx-auto max-w-7xl overflow-x-auto px-2">
-          <ul className="flex gap-1 whitespace-nowrap pb-2 text-sm">{visible.map(([href, label]) => <li key={href}><Link href={href} className="block rounded-md px-3 py-1.5 hover:bg-white/10">{label}</Link></li>)}</ul>
-        </nav>
+        <AppNav items={visible.map(([href, label, , icon]) => ({ href, label, icon }))} primary={['/admin', '/admin/customers', ...(['support', 'super_admin'].includes(p.staffRole!) ? ['/admin/review', '/admin/senders'] : ['/admin/payments', '/admin/finance'])]} root="/admin" label={L('Admin', 'Usimamizi')} moreLabel={L('More', 'Zaidi')} />
       </header>
-      <main id="main" className="mx-auto max-w-7xl px-4 py-6">{children}</main>
+      <main id="main" className="has-bottom-nav mx-auto max-w-7xl px-4 py-6">{children}</main>
     </div>
   );
 }

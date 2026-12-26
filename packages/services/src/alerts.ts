@@ -1,8 +1,9 @@
 import { formatMoney, money, parseUnits } from '@photoasms/core';
 import { now, type Ctx } from './context';
 import { walletBalances } from './ledger';
-import { notifyEmail, notifySms, notifyStaff } from './notify';
+import { notifySms, notifyStaff } from './notify';
 import { getSetting } from './settings';
+import { sendBrandedEmail } from './emails';
 
 const ALERT_COOLDOWN_HOURS = 12;
 
@@ -19,7 +20,7 @@ export async function checkLowBalance(ctx: Ctx, accountId: string) {
   const sw = account.locale === 'sw';
   const text = sw ? `Salio lako la ${account.name} limebaki ${amount}. Ongeza salio ili ujumbe wako usisimame.` : `Your ${account.name} balance is ${amount}. Top up so your messages keep sending.`;
   if (owner?.phoneE164 && owner.phoneVerifiedAt && prefs.lowBalanceSms !== false) await notifySms(ctx, owner.phoneE164, text);
-  if (owner?.email && prefs.lowBalanceEmail !== false) await notifyEmail(ctx, owner.email, sw ? 'Salio linakaribia kuisha' : 'Low balance', text);
+  if (owner?.email && prefs.lowBalanceEmail !== false) await sendBrandedEmail(ctx, owner.email, 'low_balance', account.locale, { account: account.name, amount });
   await ctx.db.account.update({ where: { id: accountId }, data: { lastLowBalanceAlertAt: now(ctx) } });
   return true;
 }

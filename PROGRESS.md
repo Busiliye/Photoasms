@@ -18,13 +18,17 @@ Updated: 2026-12-26. Status key: done · partial · todo. "Mock" means it runs e
 
 ## Test status (final check 2026-12-26, from a freshly created, migrated and seeded database)
 
-- Unit + integration (Vitest): 124 of 124 passed (83 unit, 41 integration).
+- Unit + integration (Vitest): 144 of 144 passed (after the 26 Dec gap fixes: email templates, dark-mode contrast pairs, row-level security test).
 - Browser (Playwright, phone-sized viewport): 7 of 7 passed (AT11 now also covers all 13 admin pages in Kiswahili).
 - Smoke test against running api, worker and web: 10 of 10 passed (API send delivered in about 1.5 s).
 - Load test 20,000 recipients (final check): expand 4,416/s, send 3,767/s, DLRs 247/s; 19,974 delivered, 26 failed (mock failure tails); holds settled; web p95 10 ms during the run, 0 errors.
 - Load test 100,000 recipients (earlier the same day): expand 2,489/s, send 3,209/s, DLRs 210/s; all checks pass. See docs/LOAD_TEST_RESULTS.md.
 - Lint, typecheck, Next.js production build: clean. Contrast check: all pairs pass. Licences: all allowed. Audit: 3 advisories, assessed in docs/SECURITY_REVIEW.md.
 - Health: api, worker and web `/health` all OK.
+
+## Gap fixes after re-checking the prompt (26 Dec 2026)
+
+Kiswahili admin console; translated notices and status labels; per-requirement trace (rule 1.7); dark mode; Inter font and Lucide icons; phone bottom navigation; error/retry screens and pending spinners; template list/edit/delete; import progress bar; 8 branded EN/SW emails (welcome, campaign finished and invoice ready are new); PostgreSQL row-level security backstop.
 
 ## Known gaps
 

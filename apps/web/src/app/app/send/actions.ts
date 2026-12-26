@@ -98,9 +98,20 @@ export async function saveTemplateAction(fd: FormData) {
   const p = await requireCustomer();
   let err = '';
   try {
-    await messaging.saveTemplate(getCtx(), p, { name: str(fd, 'templateName'), body: String(fd.get('body') ?? ''), locale: str(fd, 'locale') || 'en' });
+    await messaging.saveTemplate(getCtx(), p, { id: str(fd, 'id') || undefined, name: str(fd, 'templateName'), body: String(fd.get('body') ?? ''), locale: str(fd, 'locale') || 'en' });
   } catch (e) {
     err = errorMessage(e);
   }
   redirect(err ? `/app/send?err=${encodeURIComponent(err)}` : '/app/send?ok=Template+saved');
+}
+
+export async function deleteTemplateAction(fd: FormData) {
+  const p = await requireCustomer();
+  let err = '';
+  try {
+    await messaging.deleteTemplate(getCtx(), p, str(fd, 'id'));
+  } catch (e) {
+    err = errorMessage(e);
+  }
+  redirect(err ? `/app/send?err=${encodeURIComponent(err)}` : '/app/send?ok=Template+deleted');
 }

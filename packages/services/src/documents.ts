@@ -6,6 +6,7 @@ import { now, type Ctx } from './context';
 import { requireRole, tenant, type Principal } from './access';
 import { notFound } from './errors';
 import { getSetting } from './settings';
+import { sendBrandedEmail } from './emails';
 
 const NAVY = rgb(1 / 255, 50 / 255, 106 / 255);
 const ORANGE = rgb(194 / 255, 65 / 255, 12 / 255);
@@ -99,12 +100,18 @@ export async function generateMonthlyInvoice(ctx: Ctx, accountId: string, year: 
   const vatRateBp = await getSetting(ctx, 'vatRateBp');
   const vat = (subtotal * BigInt(vatRateBp)) / 10000n;
   const company = await getSetting(ctx, 'company');
-  return ctx.db.$transaction(async (tx) => {
+  const inv = await ctx.db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('invoice-sequence'))`;
     const last = await tx.invoice.findFirst({ where: { year }, orderBy: { sequence: 'desc' } });
     const sequence = (last?.sequence ?? 0) + 1;
     return tx.invoice.create({ data: { accountId, number: `PA-${year}-${String(sequence).padStart(5, '0')}`, year, sequence, periodStart, periodEnd, subtotalMicros: subtotal, vatRateBp, vatMicros: vat, totalMicros: subtotal + vat, currency: account.walletCurrency, lines, companySnapshot: company as never } });
   });
+  const owner = await ctx.db.membership.findFirst({ where: { accountId, role: 'owner' }, include: { user: true } });
+  if (owner?.user.email && inv.totalMicros > 0n) {
+    const period = `${year}-${String(month).padStart(2, '0')}`;
+    await sendBrandedEmail(ctx, owner.user.email, 'invoice_ready', account.locale, { number: inv.number, period, total: formatMoney(money(inv.totalMicros, inv.currency)) });
+  }
+  return inv;
 }
 
 /** Worker job on the 1st of each month: invoices for every account with usage last month. */

@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { NextIntlClientProvider } from 'next-intl';
+import { cookies } from 'next/headers';
 import { getLocale, getTranslations } from 'next-intl/server';
 import './globals.css';
 
@@ -19,8 +20,9 @@ export const viewport: Viewport = { themeColor: '#01326A', width: 'device-width'
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const locale = await getLocale();
   const t = await getTranslations('nav');
+  const theme = (await cookies()).get('theme')?.value;
   return (
-    <html lang={locale}>
+    <html lang={locale} className={theme === 'dark' ? 'dark' : theme === 'light' ? 'light' : undefined}>
       <body className="min-h-screen font-sans antialiased">
         <a href="#main" className="skip-link">{t('skip')}</a>
         <NextIntlClientProvider>{children}</NextIntlClientProvider>

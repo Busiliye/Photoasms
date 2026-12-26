@@ -25,3 +25,5 @@ export type { QueueInspector, QueueStats, FailedJob, HealthSnapshot } from './op
 export { readSheet, toCsv, toXlsx } from './sheets';
 export { runJob } from './jobs';
 export { createContext, providersFromEnv, MemoryQueue } from './factory';
+export { buildEmail, renderEmailHtml, sendBrandedEmail, type EmailKind, type EmailData } from './emails';
+export { withTenant } from './rls';

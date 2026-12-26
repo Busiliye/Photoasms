@@ -1,7 +1,7 @@
 {
   "_note": "English source strings.",
   "nav": {
-    "home": "Home",
+    "home": "PHOTOASMS home",
     "pricing": "Pricing",
     "help": "Help",
     "support": "Support",
@@ -20,7 +20,8 @@
     "developers": "Developers",
     "admin": "Admin",
     "language": "Language",
-    "skip": "Skip to content"
+    "skip": "Skip to content",
+    "main": "Main"
   },
   "landing": {
     "title": "Bulk SMS for Tanzanian businesses",

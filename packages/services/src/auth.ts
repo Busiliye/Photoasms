@@ -5,11 +5,12 @@ import type { AccountRole } from '@photoasms/db';
 import { now, type Ctx } from './context';
 import { AppError, forbidden, invalid, notFound, unauthorized } from './errors';
 import { decrypt, encrypt, otpCode, randomToken, sha256 } from './crypto';
-import { notifyEmail, notifySms } from './notify';
+import { notifySms } from './notify';
 import { audit, SYSTEM, type Actor } from './audit';
 import { getSetting } from './settings';
 import { postTransaction } from './ledger';
 import type { Principal } from './access';
+import { sendBrandedEmail } from './emails';
 
 export const SESSION_TTL_HOURS = 24 * 7;
 export const IDLE_TIMEOUT_MINUTES = 60;
@@ -51,7 +52,7 @@ export async function sendOtp(ctx: Ctx, target: string, purpose: string, locale 
   await ctx.db.otpChallenge.create({ data: { target, purpose, codeHash: sha256(`${target}:${purpose}:${code}`), expiresAt: new Date(now(ctx).getTime() + OTP_TTL_MINUTES * 60_000) } });
   const brand = await getSetting(ctx, 'brandName');
   const text = locale === 'sw' ? `${brand}: Namba yako ya uthibitisho ni ${code}. Inaisha baada ya dakika ${OTP_TTL_MINUTES}. Usimpe mtu yeyote.` : `${brand}: Your verification code is ${code}. It expires in ${OTP_TTL_MINUTES} minutes. Do not share it.`;
-  if (target.includes('@')) await notifyEmail(ctx, target, locale === 'sw' ? 'Namba ya uthibitisho' : 'Verification code', text);
+  if (target.includes('@')) await sendBrandedEmail(ctx, target, 'otp', locale, { code, minutes: OTP_TTL_MINUTES });
   else await notifySms(ctx, target, text);
   // The code is returned only outside production so automated tests can complete sign-up.
   return ctx.config.nodeEnv === 'production' ? { sent: true } : { sent: true, devCode: code };
@@ -116,6 +117,8 @@ export async function createAccount(ctx: Ctx, userId: string, input: { name: str
   const amount = parseUnits(credit[input.currency], input.currency).micros;
   if (amount > 0n) await postTransaction(ctx, account.wallet!.id, 'test_credit', amount, input.currency, { idempotencyKey: `test-credit:${account.id}`, memo: 'Welcome test credit (own number only)' });
   await audit(ctx, { type: 'user', userId, accountId: account.id }, 'account.create', 'Account', account.id, null, { name, currency: input.currency });
+  const owner = await ctx.db.user.findUnique({ where: { id: userId }, select: { email: true } });
+  if (owner?.email) await sendBrandedEmail(ctx, owner.email, 'welcome', account.locale, { name });
   return account;
 }
 
@@ -279,7 +282,7 @@ export async function requestPasswordReset(ctx: Ctx, identifier: string) {
   const token = randomToken(32);
   await ctx.db.passwordReset.create({ data: { userId: user.id, tokenHash: sha256(token), expiresAt: new Date(now(ctx).getTime() + 3600_000) } });
   const link = `${ctx.config.appUrl}/reset?token=${token}`;
-  await notifyEmail(ctx, id.value, user.locale === 'sw' ? 'Badilisha nenosiri' : 'Reset your password', user.locale === 'sw' ? `Fungua kiungo hiki ndani ya saa 1 kubadilisha nenosiri: ${link}` : `Open this link within 1 hour to reset your password: ${link}`);
+  await sendBrandedEmail(ctx, id.value, 'password_reset', user.locale, { link });
   return ctx.config.nodeEnv === 'production' ? { sent: true as const } : { sent: true as const, devToken: token };
 }
 

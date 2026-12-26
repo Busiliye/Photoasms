@@ -2,6 +2,96 @@
 
 Maps the master prompt to code and tests. "Mock" = verified on mock providers only.
 
+## Per-requirement trace (rule 1.7: sections 3–10 and 12)
+
+Every numbered requirement, with its milestone, where it lives and how it is tested. Rows that need your live credentials say so.
+
+| ID | Requirement | Milestone | Files | Test | Status |
+|---|---|---|---|---|---|
+| 3.1 | Product name in one config value | M0 | `brandName` setting (`services/settings.ts`), used in emails/SMS/UI | `emails.test.ts` (configured brand) | done |
+| 3.2 | Logo files used as-is (light, dark, square, icon mark) | M0 | `apps/web/public/brand/`, headers, auth card, favicon, PWA icons | e2e screens | done |
+| 3.3 | Colour tokens navy, orange accent-only, CTA #C2410C, status colours | M0 | `apps/web/src/app/globals.css`, `packages/config/src/contrast.ts` | `contrast.test.ts`, `pnpm contrast` | done |
+| 3.4 | Inter font (OFL), Lucide icons (ISC), 16px base, 8px radius, 4px grid | M0/M10 | `@fontsource-variable/inter`, `lucide-react` in `AppNav`, `ThemeSwitch`, `ErrorState`; Tailwind spacing | build + screenshots | done |
+| 3.5 | Automated contrast test in CI for every token pair (light and dark) | M0 | `scripts/contrast-check.ts`, `.github/workflows/ci.yml` | `contrast.test.ts` | done |
+| 3.6 | Original, mobile-first design; phone bottom navigation bar | M9/M10 | `apps/web/src/components/AppNav.tsx` (bottom bar + Radix sheet on phones) | e2e (phone viewport) | done |
+| 3.7 | Dark mode | M10 | `apps/web/src/app/globals.css` (device setting or `theme` cookie), `ThemeSwitch.tsx` | contrast pairs for dark; screenshots | done |
+| 3.8 | WCAG 2.1 AA: keyboard, visible focus, labelled fields, alt text | M9 | `apps/web/src/components/ui.tsx` (labels), `:focus-visible`, skip link | e2e uses label/role selectors throughout | done |
+| 3.9 | Fast on 2G/3G: small pages, lazy loading, loading/empty/error/retry states | M9/M10 | server-rendered pages, `next/image` lazy, pending spinners on every submit button (`SubmitButton`) and nav link (`useLinkStatus`), `error.tsx` with retry in public/app/admin, table empty states. Page-level `loading.tsx` was tried and removed: it blanked pages after a form redirect (caught by the browser tests) | web build | done |
+| 3.10 | First SMS in under 3 minutes, tested end to end | M9 | sign-up → top-up → send flow | `e2e/customer.spec.ts` (AT19) | done |
+| 3.11 | Branded EN/SW emails: OTP, welcome, reset, top-up receipt, low balance, sender ID decision, campaign finished, invoice ready | M10 | `services/emails.ts`, wired in auth, payments, alerts, senderIds, messaging, documents | `emails.test.ts` (8 kinds × 2 languages) | done |
+| 4.1 | Launch Tanzania; later EAC/DRC expansion | M0 | country data in core; ROADMAP multi-country | — | done |
+| 4.2 | Store UTC, display Africa/Dar_es_Salaam | M2 | `core/time.ts`, i18n `timeZone` | `misc.test.ts`, AT12/AT15 tests | done |
+| 4.3 | English + Kiswahili with a switch on every page; sw marked for review; French-ready | M0/M9/M10 | `apps/web/src/../messages/*.json`, `lib/lt.ts`, `lib/sw-dictionary.ts`, `LocaleSwitch` in public, customer and admin headers; locales list in `i18n/request.ts` | AT11 e2e (customer + admin) | done |
+| 4.4 | Networks by admin-editable prefix table, seeded verified=false, admin warning | M2 | `core/phone.ts`, `NetworkPrefix`, `admin/pricing` | `phone.test.ts` | done |
+| 4.5 | E.164 normalisation of 07/06/7/255/+255 with spaces/dashes; reasons for invalid | M2 | `core/phone.ts` | `phone.test.ts` | done |
+| 4.6 | One wallet currency per account; separate prices; never convert; FX only for reports | M3 | `Wallet`, `pricing.ts`, `reports.platformFinance` | AT2 (`billing.test.ts`) | done |
+| 4.7 | Money as BigInt micro-units with currency; display rounding rules | M2 | `core/money.ts` | `money-pricing.test.ts` | done |
+| 4.8 | Prepaid per-segment per-network billing; upstream cost stored for margin | M6 | `Message.priceMicros/costMicros` | `messaging.test.ts` | done |
+| D1 | Micro-units | M2 | `core/money.ts` | `money-pricing.test.ts` | done |
+| D2 | PaymentProvider; MockPayment (push, success, failure, timeout, duplicate, late); AzamPay sandbox; bank transfer approval | M4 | `providers/src/payments/*`, `services/payments.ts` | `billing.test.ts` | done (AzamPay needs your sandbox keys) |
+| D3 | Refund policy as a setting | M6 | `refundPolicy` setting, `messaging.ts` | AT6, AT17 | done |
+| D4 | Prices exclude VAT; invoices add VAT (18% default, "confirm with your accountant") | M3 | `vatRateBp`, `documents.ts` | AT18 | done |
+| D5 | SmsProvider; MockProvider; Africa's Talking sandbox/live by env; routing ready for a second provider | M6/M7 | `providers/src/sms/*`, `Route` table | `africastalking.test.ts`, integration tests | done (live run needs your AT keys) |
+| D6 | One VPS, Docker Compose, Caddy HTTPS; how to move DB | M0 | `docker-compose.yml`, `Caddyfile`, `docs/OPERATIONS.md` | not runnable here (no Docker); documented | done (verify with `docker compose up` on the server) |
+| D7 | Git repository | M0 | GitHub `Busiliye/Photoasms` | — | done |
+| D8 | Shared default sender ID setting | M6 | `defaultSenderId` | AT16 | done |
+| D9 | EmailProvider + SMTP + Mailpit | M3 | `providers/src/email/*`, compose `mailpit` | auth tests (log provider) | done |
+| 6.1 | TS, Node 22, pnpm monorepo | M0 | root `package.json`, `pnpm-workspace.yaml` | CI | done |
+| 6.2 | Next.js App Router + React + Tailwind + Radix primitives | M0/M9 | `apps/web`; Radix Dialog in `AppNav` | web build | done |
+| 6.3 | Fastify /v1, callbacks, OpenAPI from schemas | M8 | `apps/api` | `api.test.ts` | done |
+| 6.4 | BullMQ workers for all job types | M6 | `apps/worker/src/main.ts`, `services/jobs.ts` | smoke + load test | done |
+| 6.5 | PostgreSQL 16 + Prisma + migrations; row-level security backstop | M1/M10 | `packages/db/prisma`; migration `20261226120000_tenant_row_level_security`; `services/rls.ts` used by API read endpoints | `auth.test.ts` (RLS backstop test) | done |
+| 6.6 | Redis queues, rate limits, OTP throttling | M1 | `packages/queue`, rate limits in api/web | `auth.test.ts` | done |
+| 6.7 | Libraries (libphonenumber-js, Excel/CSV, pdf-lib, next-intl, argon2, otplib, zod) | M0 | exceljs instead of SheetJS (decision B5) | — | done (B5 deviation recorded) |
+| 6.8 | Vitest, Playwright, Node load script | M0/M10 | `vitest.config.ts`, `e2e/`, `scripts/load-test.ts` | — | done |
+| 6.9 | Compose services postgres, redis, web, api, worker, caddy, mailpit (+backup) | M0 | `docker-compose.yml` | not runnable here | done (verify on the server) |
+| 7.1 | Staff roles super_admin, support, finance | M1 | `requireStaff`, admin layout | e2e admin, `auth.test.ts` | done |
+| 7.2 | Customer roles owner, manager, agent | M1 | `services/access.ts` | `auth.test.ts` | done |
+| 7.3 | Tenant isolation on every query + tests (UI and API) | M1 | `tenant()` filter; RLS backstop | AT10 | done |
+| 7.4 | OWASP: argon2id, TOTP, CSRF, zod, rate limits, secure cookies, headers, no stack traces | M1/M10 | `next.config.ts` headers, server actions origin check, `errorMessage()` | `docs/SECURITY_REVIEW.md`, `api.test.ts` | done |
+| 7.5 | Audit log for pricing, adjustments, sender IDs, FX, roles, API keys, settings + viewer | M1 | `services/audit.ts`, `admin/audit` | AT9 | done |
+| 7.6 | Blocked patterns, first-campaign review queue, new-account velocity limits | M6 | `content.ts`, `reviewFirstCampaigns`, `newAccountDailyLimit` | `messaging.test.ts` | done |
+| 7.7 | Reset by OTP or link, email verification, session list + log out all, idle timeout, lockout, staff 2FA mandatory | M1 | `auth.ts`, `app/settings` | AT14, `auth.test.ts` | done |
+| 7.8 | Encrypt TOTP secrets, credentials, sender documents at rest | M1/M5 | `services/crypto.ts` | `auth.test.ts` (decrypt) | done |
+| 7.9 | Storage adapter: local dev, S3 prod, short-lived signed links | M5 | `providers/src/storage/*` | document tests (local) | done (S3 needs your bucket) |
+| 7.10 | PDPA 2022: consent per contact, STOP/SIMAMA + manual opt-out, suppression on every send, opt-out line EN/SW, export/deletion requests, retention setting, privacy notice draft | M5/M6 | `contacts.ts`, `support.ts`, `dataRetentionDays`, `(public)/privacy` | AT7, `messaging.test.ts` | done |
+| 8A | Public pages: landing EN/SW, DB pricing page, sign-up, login, terms/privacy drafts | M9 | `(public)/*` | AT11, AT19 | done |
+| 8B | Onboarding: OTP sign-up, business profile, currency + terms, own-number test credit, first-SMS checklist | M1/M9 | `(public)/signup`, `onboarding`, `app/page.tsx` | AT1, AT19 | done |
+| 8C | Wallet: double-entry ledger, holds/captures, mobile money, bank transfer approval, PDF receipts/invoices, low-balance alerts, history export | M3/M4 | `ledger.ts`, `payments.ts`, `documents.ts`, `alerts.ts`, `app/wallet` | AT1, AT2, AT18 | done |
+| 8D | Pricing: per-network rates per currency, tiers, overrides, route cost, cost preview API | M2/M6 | `core/pricing.ts`, `services/pricing.ts` | `money-pricing.test.ts`, AT4 | done |
+| 8E | Sender IDs: request with documents, per-network status, approve/reject with reason, notifications, name rules, fallback to default with warning | M5 | `senderIds.ts`, `core/senderId.ts` | AT9, AT16 | done |
+| 8F | Contacts: groups, CSV/Excel import with column mapping and progress bar, normalisation, dedupe, network detection, import report, custom fields, consent, opt-out, search, export | M5/M10 | `contacts.ts`, `app/contacts` (progress bar on the import page) | AT3 | done |
+| 8G | Compose: quick send + groups, merge fields, live GSM/UCS-2 counter with highlights, cost preview, threshold confirm, EAT schedule, templates (create/edit/delete), test send, message type, quiet hours, max segments, duplicate-send warning | M6/M10 | `app/send/*`, `messaging.ts` | AT4, AT5, AT15, e2e campaign | done |
+| 8H | Pipeline: hold → expand → rate-limited send → DLR → capture/release; idempotent; pause/resume/cancel; retries with backoff | M6 | `messaging.ts`, worker | AT6, AT12, AT13 | done |
+| 8H2 | Inbound opt-out endpoint, keywords (editable), suppression, confirmation SMS, audit, mock inbound, opt-out link page when no inbound number, uploads, platform list | M6 | `callbacks.ts`, `o/[code]`, `admin/content` | AT7 | done |
+| 8I | DLRs: raw storage, status mapping, duplicate-safe, 72h expiry job; payment callbacks raw + idempotent | M6 | `handleDeliveryReport`, `expireStaleMessages` | AT6, AT17, AT1 | done |
+| 8J | Reports: campaign detail by network, message log, spend over time, admin revenue/cost/margin TZS/USD/combined, CSV/Excel | M9 | `reports.ts`, `app/reports`, `admin/finance` | `billing.test.ts` | done |
+| 8K | Developer API v1 endpoints, keys, errors, pagination, idempotency, rate limits, signed webhooks + log + test button, OpenAPI /v1/docs, developer guide | M8 | `apps/api`, `app/developers`, `docs/DEVELOPER_GUIDE.md` | AT8, `api.test.ts` | done |
+| 8L | Admin console: dashboard, customers (suspend, read-only impersonation), payments/reconciliation, sender queue, pricing/routes/prefixes/FX, patterns, review, settings, audit, staff, adjustments/refunds, company details, provider balance alerts, account status | M9 | `app/admin/*` (EN/SW) | AT9, e2e admin | done |
+| 8M | Customer settings: profile, team and roles, 2FA, API keys, webhooks, language, notifications | M9 | `app/settings`, `app/developers`, `app/wallet` | e2e | done |
+| 8N | PWA manifest and icons, installable | M9 | `app/manifest.ts` | web build | done |
+| 8O | Help/FAQ EN/SW, support form → admin ticket with email | M9 | `(public)/help`, `(public)/support`, `admin/tickets` | — | done |
+| 8P | SEO: titles, descriptions, OG image, sitemap, robots | M9 | `layout.tsx`, `sitemap.ts`, `robots.ts` | web build | done |
+| M0 | Foundations | M0 | `PROGRESS.md` | see rows above | done |
+| M1 | Accounts and access | M1 | `PROGRESS.md` | see rows above | done |
+| M2 | Core engines | M2 | `PROGRESS.md` | see rows above | done |
+| M3 | Ledger and billing | M3 | `PROGRESS.md` | see rows above | done |
+| M4 | Payments | M4 | `PROGRESS.md` | see rows above | done |
+| M5 | Contacts and sender IDs | M5 | `PROGRESS.md` | see rows above | done |
+| M6 | Compose and pipeline | M6 | `PROGRESS.md` | see rows above | done |
+| M7 | Africa's Talking adapter | M7 | `PROGRESS.md` | see rows above | done (live run needs your AT keys) |
+| M8 | Developer API | M8 | `PROGRESS.md` | see rows above | done |
+| M9 | Reports, admin, public pages, PWA | M9 | `PROGRESS.md` | see rows above | done |
+| M10 | Hardening and operations (see table below) | M10 | `PROGRESS.md` | see rows above | done |
+| 9.S | Seed data: 3 staff, TZS + USD customers with owner and agent, prices, prefixes, contacts, groups, completed campaign; logins printed and in README | M10 | `scripts/seed.ts` | run on a fresh database 26 Dec 2026 | done |
+| 12.1 | SmsProvider | M3–M7 | MockProvider, AfricasTalkingProvider | `africastalking.test.ts`, integration | done (real service needs your credentials) |
+| 12.2 | PaymentProvider | M3–M7 | MockPayment, AzamPayProvider | `billing.test.ts` | done (real service needs your credentials) |
+| 12.3 | EmailProvider | M3–M7 | LogEmailProvider, SmtpEmailProvider | `emails.test.ts`, auth tests | done |
+| 12.4 | StorageProvider | M3–M7 | LocalStorageProvider, S3StorageProvider | document tests | done (real service needs your credentials) |
+| 12.5 | FiscalReceiptProvider | M3–M7 | MockFiscalReceipt (TRA integration is roadmap item 1) | `fiscal.test.ts` | done (real service needs your credentials) |
+
+Acceptance tests (section 10) follow in their own table.
+
 ## Acceptance tests (section 10)
 
 | # | Requirement (short) | Status | Evidence |

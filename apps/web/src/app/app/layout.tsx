@@ -4,7 +4,9 @@ import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
 import { logoutAction } from '@/app/actions/auth';
 import { exitImpersonationAction } from '@/app/admin/actions';
+import { AppNav, type NavItem } from '@/components/AppNav';
 import { LocaleSwitch } from '@/components/LocaleSwitch';
+import { ThemeSwitch } from '@/components/ThemeSwitch';
 import { getCtx, requireCustomer } from '@/lib/server';
 
 export const dynamic = 'force-dynamic';
@@ -15,17 +17,17 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const t = await getTranslations('nav');
   const td = await getTranslations('dash');
   const account = await getCtx().db.account.findUniqueOrThrow({ where: { id: p.accountId! }, select: { name: true, status: true } });
-  const links: [string, string][] = [
-    ['/app', t('dashboard')],
-    ['/app/send', t('send')],
-    ['/app/campaigns', t('campaigns')],
-    ['/app/messages', t('messages')],
-    ['/app/contacts', t('contacts')],
-    ['/app/sender-ids', t('senderIds')],
-    ['/app/wallet', t('wallet')],
-    ['/app/reports', t('reports')],
-    ['/app/developers', t('developers')],
-    ['/app/settings', t('settings')],
+  const links: NavItem[] = [
+    { href: '/app', label: t('dashboard'), icon: 'home' },
+    { href: '/app/send', label: t('send'), icon: 'send' },
+    { href: '/app/campaigns', label: t('campaigns'), icon: 'campaigns' },
+    { href: '/app/messages', label: t('messages'), icon: 'messages' },
+    { href: '/app/contacts', label: t('contacts'), icon: 'contacts' },
+    { href: '/app/sender-ids', label: t('senderIds'), icon: 'senders' },
+    { href: '/app/wallet', label: t('wallet'), icon: 'wallet' },
+    { href: '/app/reports', label: t('reports'), icon: 'reports' },
+    { href: '/app/developers', label: t('developers'), icon: 'developers' },
+    { href: '/app/settings', label: t('settings'), icon: 'settings' },
   ];
   return (
     <div className="min-h-screen">
@@ -38,18 +40,13 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <span className="hidden sm:inline">{account.name}</span>
             {p.staffRole && <Link href="/admin" className="underline">{t('admin')}</Link>}
             <LocaleSwitch back="/app" />
+            <ThemeSwitch back="/app" />
             <form action={logoutAction}><button className="rounded-md border border-white/40 px-2 py-1 text-xs font-semibold">{t('logout')}</button></form>
           </div>
         </div>
-        <nav aria-label="App" className="mx-auto max-w-7xl overflow-x-auto px-2">
-          <ul className="flex gap-1 whitespace-nowrap pb-2 text-sm">
-            {links.map(([href, label]) => (
-              <li key={href}><Link href={href} className="block rounded-md px-3 py-1.5 hover:bg-white/10">{label}</Link></li>
-            ))}
-          </ul>
-        </nav>
+        <AppNav items={links} primary={['/app', '/app/send', '/app/contacts', '/app/wallet']} root="/app" label={L('App', 'Programu')} moreLabel={L('More', 'Zaidi')} />
       </header>
-      <main id="main" className="mx-auto max-w-7xl px-4 py-6">{children}</main>
+      <main id="main" className="has-bottom-nav mx-auto max-w-7xl px-4 py-6">{children}</main>
     </div>
   );
 }

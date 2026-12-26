@@ -2,6 +2,16 @@
 
 All notable changes. Dates are in East Africa Time.
 
+
+## 2026-12-26 (gap fixes)
+- Whole admin console in Kiswahili; notices and status labels switch language.
+- Dark mode (device setting or toggle), Inter font, Lucide icons, bottom navigation bar on phones.
+- Error and retry screens; spinners on submit buttons and navigation links.
+- Templates can be listed, edited and deleted; contact import shows a progress bar.
+- Branded English/Kiswahili HTML emails for OTP, welcome, password reset, top-up receipt, low balance, sender ID decision, campaign finished and invoice ready.
+- PostgreSQL row-level security backstop for the public API's read endpoints.
+- Requirements trace now lists every numbered requirement.
+- Tests: 144 unit and integration, 7 browser, 10 smoke.
 ## 0.1.0 — 26 December 2026 (first complete build, on mocks)
 
 ### Added

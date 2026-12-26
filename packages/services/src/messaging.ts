@@ -1,4 +1,4 @@
-import { calculateSegments, isInQuietHours, nextAllowedSendTime, normalizeTzPhone, optOutLine, parseNumberList, renderTemplate, type NetworkCode, NETWORKS, parseUnits } from '@photoasms/core';
+import { calculateSegments, isInQuietHours, nextAllowedSendTime, normalizeTzPhone, optOutLine, parseNumberList, renderTemplate, type NetworkCode, NETWORKS, parseUnits, formatMoney, money } from '@photoasms/core';
 import { Prisma, type Campaign, type Currency, type Message, type MessageType } from '@photoasms/db';
 import type { RawCallback, SubmitResult } from '@photoasms/providers';
 import { now, type Ctx } from './context';
@@ -15,6 +15,7 @@ import { audit, SYSTEM } from './audit';
 import { shortCode, sha256 } from './crypto';
 import { notifySms } from './notify';
 import { checkLowBalance } from './alerts';
+import { sendBrandedEmail } from './emails';
 
 export const SEND_BATCH = 100;
 const EXPAND_BATCH = 2000;
@@ -406,7 +407,19 @@ async function maybeCompleteCampaign(ctx: Ctx, campaignId: string) {
   if (done.count) {
     const c = await ctx.db.campaign.findUniqueOrThrow({ where: { id: campaignId } });
     await emitEvent(ctx, c.accountId, 'campaign.completed', { campaignId, recipients: c.totalRecipients });
+    await campaignFinishedEmail(ctx, c.id).catch((e) => console.error('[campaign-finished email]', (e as Error).message));
   }
+}
+
+async function campaignFinishedEmail(ctx: Ctx, campaignId: string) {
+  const c = await ctx.db.campaign.findUniqueOrThrow({ where: { id: campaignId }, include: { account: true } });
+  const creator = c.createdBy ? await ctx.db.user.findUnique({ where: { id: c.createdBy }, select: { email: true } }) : null;
+  const to = creator?.email ?? (await ctx.db.membership.findFirst({ where: { accountId: c.accountId, role: 'owner' }, include: { user: true } }))?.user.email;
+  if (!to) return;
+  const counts = await ctx.db.message.groupBy({ by: ['status'], where: { campaignId }, _count: { _all: true }, _sum: { priceMicros: true } });
+  const n = (s: string) => counts.find((x) => x.status === s)?._count._all ?? 0;
+  const cost = counts.reduce((a, x) => a + (x._sum.priceMicros ?? 0n), 0n);
+  await sendBrandedEmail(ctx, to, 'campaign_finished', c.account.locale, { campaign: c.name, delivered: n('delivered'), failed: n('failed') + n('rejected') + n('expired'), cost: formatMoney(money(cost, c.currency)), id: c.id });
 }
 
 async function emitStatus(ctx: Ctx, m: Pick<Message, 'id' | 'accountId' | 'toE164' | 'status' | 'errorCode' | 'campaignId' | 'network'>) {

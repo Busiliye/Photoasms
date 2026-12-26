@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import '@fontsource-variable/inter';
 
 /* PHOTOASMS brand tokens. Orange #FD6A03 is an accent only (fails AA for text); buttons use #C2410C with white text. */
 @theme {
@@ -14,12 +15,63 @@
   --color-ok: #15803d;
   --color-warn: #a16207;
   --color-bad: #b91c1c;
-  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  --radius-lg: 8px;
 }
 
 html { color: var(--color-ink); background: #f8fafc; }
+html { color-scheme: light; }
+/* Room for the phone bottom navigation bar. */
+@media (max-width: 767px) {
+  .has-bottom-nav { padding-bottom: calc(4.5rem + env(safe-area-inset-bottom)); }
+  /* Keeps focused or scrolled-to elements clear of the fixed bottom bar. */
+  html:has(.has-bottom-nav) { scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom)); }
+}
+
+/* Dark mode: the "theme" cookie sets html.dark or html.light; without it the device setting decides. */
+html.dark { color: #e2e8f0; background: #0b1220; color-scheme: dark; }
+html.dark .bg-white { background-color: #111a2e; }
+html.dark .bg-slate-50 { background-color: #18233a; }
+html.dark .bg-slate-200 { background-color: #334155; color: #e2e8f0; }
+html.dark .bg-navy-50 { background-color: #1e2b45; }
+html.dark .text-ink { color: #e2e8f0; }
+html.dark .text-muted { color: #a3b1c6; }
+html.dark .text-navy { color: #9cc3ff; }
+html.dark .text-slate-700 { color: #cbd5e1; }
+html.dark .border-slate-300, html.dark .border-line { border-color: #334155; }
+html.dark .text-bad { color: #fca5a5; }
+html.dark .text-ok { color: #86efac; }
+html.dark .bg-red-50 { background-color: #3b1219; }
+html.dark .bg-green-50 { background-color: #0f2e1c; }
+html.dark .bg-amber-50 { background-color: #3a2a0c; color: #fde68a; }
+html.dark .border-red-200, html.dark .border-green-200, html.dark .border-amber-200, html.dark .border-amber-300 { border-color: #475569; }
+html.dark input:not([type=checkbox]):not([type=radio]):not([type=file]), html.dark select, html.dark textarea { background-color: #0f172a; color: #e2e8f0; }
+html.dark .skip-link:focus { background: #111a2e; }
+@media (prefers-color-scheme: dark) {
+  html:not(.light) { color: #e2e8f0; background: #0b1220; color-scheme: dark; }
+  html:not(.light) .bg-white { background-color: #111a2e; }
+  html:not(.light) .bg-slate-50 { background-color: #18233a; }
+  html:not(.light) .bg-slate-200 { background-color: #334155; color: #e2e8f0; }
+  html:not(.light) .bg-navy-50 { background-color: #1e2b45; }
+  html:not(.light) .text-ink { color: #e2e8f0; }
+  html:not(.light) .text-muted { color: #a3b1c6; }
+  html:not(.light) .text-navy { color: #9cc3ff; }
+  html:not(.light) .text-slate-700 { color: #cbd5e1; }
+  html:not(.light) .border-slate-300, html:not(.light) .border-line { border-color: #334155; }
+  html:not(.light) .text-bad { color: #fca5a5; }
+  html:not(.light) .text-ok { color: #86efac; }
+  html:not(.light) .bg-red-50 { background-color: #3b1219; }
+  html:not(.light) .bg-green-50 { background-color: #0f2e1c; }
+  html:not(.light) .bg-amber-50 { background-color: #3a2a0c; color: #fde68a; }
+  html:not(.light) .border-red-200, html:not(.light) .border-green-200, html:not(.light) .border-amber-200, html:not(.light) .border-amber-300 { border-color: #475569; }
+  html:not(.light) input:not([type=checkbox]):not([type=radio]):not([type=file]), html:not(.light) select, html:not(.light) textarea { background-color: #0f172a; color: #e2e8f0; }
+  html:not(.light) .skip-link:focus { background: #111a2e; }
+}
+
 :focus-visible { outline: 3px solid var(--color-accent); outline-offset: 2px; }
 .skip-link { position: absolute; left: -999px; top: 0; }
 .skip-link:focus { left: 8px; top: 8px; z-index: 50; background: white; padding: 8px 12px; border-radius: 6px; }
 input, select, textarea { font-size: 16px; } /* stops iOS zoom on focus */
 table { border-collapse: collapse; }
+.theme-to-light { display: none; }
+@media (prefers-color-scheme: dark) { .theme-to-light { display: block; } .theme-to-dark { display: none; } }

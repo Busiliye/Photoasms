@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod/v4';
 import { NETWORKS } from '@photoasms/core';
-import { apiKeys, contacts, ledger, messaging, pricing, senderIds, requireScope, AppError, type Ctx } from '@photoasms/services';
+import { apiKeys, contacts, ledger, messaging, pricing, senderIds, requireScope, AppError, type Ctx, withTenant } from '@photoasms/services';
 import { js, moneyOut, parse, plain, principal } from '../util';
 
 const phone = z.string().min(3).max(32).describe('Tanzanian mobile number in any common format: 07..., 255..., +255...');
@@ -88,14 +88,14 @@ export function v1Routes(app: FastifyInstance, ctx: Ctx) {
     const p = principal(req);
     requireScope(p, 'messages:read');
     const { id } = parse(IdParam, req.params);
-    return plain(messageOut(await messaging.getMessage(ctx, p, id)));
+    return withTenant(ctx, p.accountId!, async (t) => plain(messageOut(await messaging.getMessage(t, p, id))));
   });
 
   app.get('/v1/messages', { config: rl, schema: doc('Messages', 'List messages (newest first, cursor pagination)', { querystring: js(ListMessages) }) }, async (req) => {
     const p = principal(req);
     requireScope(p, 'messages:read');
     const q = parse(ListMessages, req.query);
-    const r = await messaging.listMessages(ctx, p, { status: q.status, to: q.to, campaignId: q.campaign_id, network: q.network, from: q.from ? new Date(q.from) : undefined, until: q.until ? new Date(q.until) : undefined, cursor: q.cursor, limit: q.limit });
+    const r = await withTenant(ctx, p.accountId!, (t) => messaging.listMessages(t, p, { status: q.status, to: q.to, campaignId: q.campaign_id, network: q.network, from: q.from ? new Date(q.from) : undefined, until: q.until ? new Date(q.until) : undefined, cursor: q.cursor, limit: q.limit }));
     return plain({ data: r.items.map(messageOut), next_cursor: r.nextCursor });
   });
 
@@ -103,15 +103,17 @@ export function v1Routes(app: FastifyInstance, ctx: Ctx) {
     const p = principal(req);
     requireScope(p, 'messages:read');
     const { id } = parse(IdParam, req.params);
-    const c = await messaging.getCampaign(ctx, p, id);
+    const c = await withTenant(ctx, p.accountId!, (t) => messaging.getCampaign(t, p, id));
     return plain({ id: c.campaign.id, name: c.campaign.name, status: c.campaign.status, recipients: c.campaign.totalRecipients, scheduled_at: c.campaign.scheduledAt, cost: moneyOut(c.campaign.estCostMicros, c.campaign.currency), stats: c.stats });
   });
 
   app.get('/v1/balance', { config: rl, schema: doc('Account', 'Wallet balance') }, async (req) => {
     const p = principal(req);
     requireScope(p, 'balance:read');
-    const w = await ledger.walletOf(ctx.db, p.accountId!);
-    const b = await ledger.walletBalances(ctx.db, w.id);
+    const { w, b } = await withTenant(ctx, p.accountId!, async (t) => {
+      const w = await ledger.walletOf(t.db, p.accountId!);
+      return { w, b: await ledger.walletBalances(t.db, w.id) };
+    });
     return { currency: w.currency, available: moneyOut(b.available, w.currency), held: moneyOut(b.held, w.currency) };
   });
 
@@ -124,7 +126,7 @@ export function v1Routes(app: FastifyInstance, ctx: Ctx) {
 
   app.get('/v1/sender-ids', { config: rl, schema: doc('Account', 'Your sender IDs and their approval per network') }, async (req) => {
     const p = principal(req);
-    const rows = await senderIds.listSenderIds(ctx, p);
+    const rows = await withTenant(ctx, p.accountId!, (t) => senderIds.listSenderIds(t, p));
     return plain({ data: rows.map((s) => ({ id: s.id, name: s.name, networks: Object.fromEntries(s.networks.map((n) => [n.network, { status: n.status, reason: n.reason }])) })) });
   });
 
@@ -134,7 +136,7 @@ export function v1Routes(app: FastifyInstance, ctx: Ctx) {
     const p = principal(req);
     requireScope(p, 'contacts:read');
     const q = parse(ListContacts, req.query);
-    const r = await contacts.listContacts(ctx, p, { search: q.search, groupId: q.group_id, cursor: q.cursor, limit: q.limit });
+    const r = await withTenant(ctx, p.accountId!, (t) => contacts.listContacts(t, p, { search: q.search, groupId: q.group_id, cursor: q.cursor, limit: q.limit }));
     return plain({ data: r.items.map(contactOut), next_cursor: r.nextCursor, total: r.total });
   });
   app.post('/v1/contacts', { config: rl, schema: doc('Contacts', 'Create a contact', { body: js(ContactBody) }) }, async (req, reply) => {
@@ -147,7 +149,8 @@ export function v1Routes(app: FastifyInstance, ctx: Ctx) {
   app.get('/v1/contacts/:id', { config: rl, schema: doc('Contacts', 'Get a contact', { params: js(IdParam) }) }, async (req) => {
     const p = principal(req);
     requireScope(p, 'contacts:read');
-    const c = await contacts.getContact(ctx, p, parse(IdParam, req.params).id);
+    const id = parse(IdParam, req.params).id;
+    const c = await withTenant(ctx, p.accountId!, (t) => contacts.getContact(t, p, id));
     return plain(contactOut({ ...c, groups: c.groups.map((g) => ({ groupId: g.groupId })) }));
   });
   app.patch('/v1/contacts/:id', { config: rl, schema: doc('Contacts', 'Update a contact', { params: js(IdParam), body: js(ContactPatch) }) }, async (req) => {
@@ -171,7 +174,7 @@ export function v1Routes(app: FastifyInstance, ctx: Ctx) {
   app.get('/v1/groups', { config: rl, schema: doc('Groups', 'List groups') }, async (req) => {
     const p = principal(req);
     requireScope(p, 'contacts:read');
-    return plain({ data: await contacts.listGroups(ctx, p) });
+    return plain({ data: await withTenant(ctx, p.accountId!, (t) => contacts.listGroups(t, p)) });
   });
   app.post('/v1/groups', { config: rl, schema: doc('Groups', 'Create a group', { body: js(GroupBody) }) }, async (req, reply) => {
     const p = principal(req);

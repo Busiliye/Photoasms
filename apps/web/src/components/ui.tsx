@@ -2,10 +2,11 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { getLocale } from 'next-intl/server';
 import { swStatus, swText } from '@/lib/sw-dictionary';
+import { SubmitButton } from './SubmitButton';
 
 export function Card({ title, children, actions, className = '' }: { title?: ReactNode; children: ReactNode; actions?: ReactNode; className?: string }) {
   return (
-    <section className={`rounded-xl border border-line bg-white p-4 shadow-sm sm:p-5 ${className}`}>
+    <section className={`min-w-0 rounded-xl border border-line bg-white p-4 shadow-sm sm:p-5 ${className}`}>
       {(title || actions) && (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           {title && <h2 className="text-base font-semibold text-navy">{title}</h2>}
@@ -75,9 +76,9 @@ const btn = {
 
 export function Button({ children, kind = 'primary', name, value, formAction, className = '' }: { children: ReactNode; kind?: keyof typeof btn; name?: string; value?: string; formAction?: (fd: FormData) => void | Promise<void>; className?: string }) {
   return (
-    <button type="submit" name={name} value={value} formAction={formAction} className={`inline-flex min-h-10 items-center justify-center rounded-lg px-4 py-2 text-sm font-semibold ${btn[kind]} ${className}`}>
+    <SubmitButton name={name} value={value} formAction={formAction} className={`inline-flex min-h-10 items-center justify-center rounded-lg px-4 py-2 text-sm font-semibold ${btn[kind]} ${className}`}>
       {children}
-    </button>
+    </SubmitButton>
   );
 }
 

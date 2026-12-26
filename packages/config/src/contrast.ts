@@ -26,4 +26,15 @@ export const UI_PAIRS: { name: string; fg: string; bg: string; min: number }[] =
   { name: 'error on white', fg: '#B91C1C', bg: '#FFFFFF', min: 4.5 },
   { name: 'warning on white', fg: '#B45309', bg: '#FFFFFF', min: 4.5 },
   { name: 'orange accent bar on white (decorative, non-text)', fg: '#FD6A03', bg: '#FFFFFF', min: 2.5 },
+  // Dark mode (apps/web/src/app/globals.css)
+  { name: 'dark: body text on card', fg: '#E2E8F0', bg: '#111A2E', min: 4.5 },
+  { name: 'dark: body text on page', fg: '#E2E8F0', bg: '#0B1220', min: 4.5 },
+  { name: 'dark: muted text on card', fg: '#A3B1C6', bg: '#111A2E', min: 4.5 },
+  { name: 'dark: link/heading blue on card', fg: '#9CC3FF', bg: '#111A2E', min: 4.5 },
+  { name: 'dark: link/heading blue on table header', fg: '#9CC3FF', bg: '#18233A', min: 4.5 },
+  { name: 'dark: error text on error notice', fg: '#FCA5A5', bg: '#3B1219', min: 4.5 },
+  { name: 'dark: success text on success notice', fg: '#86EFAC', bg: '#0F2E1C', min: 4.5 },
+  { name: 'dark: warning text on warning notice', fg: '#FDE68A', bg: '#3A2A0C', min: 4.5 },
+  { name: 'dark: error text on card', fg: '#FCA5A5', bg: '#111A2E', min: 4.5 },
+  { name: 'dark: success text on card', fg: '#86EFAC', bg: '#111A2E', min: 4.5 },
 ];

@@ -7,8 +7,9 @@ import { requireRole, requireWrite, type Principal } from './access';
 import { postTransaction, walletOf } from './ledger';
 import { audit, type Actor, SYSTEM } from './audit';
 import { randomToken } from './crypto';
-import { notifyEmail, notifySms, notifyStaff } from './notify';
+import { notifySms, notifyStaff } from './notify';
 import { emitEvent } from './webhooks';
+import { sendBrandedEmail } from './emails';
 
 const PENDING_CHECK_MINUTES = 5;
 const PENDING_TIMEOUT_MINUTES = 60;
@@ -98,9 +99,7 @@ async function receiptNotice(ctx: Ctx, accountId: string, amountMicros: bigint, 
   const owner = await ctx.db.membership.findFirst({ where: { accountId, role: 'owner' }, include: { user: true, account: true } });
   if (!owner) return;
   const amount = `${currency} ${(Number(amountMicros) / 1e6).toLocaleString('en-US', { maximumFractionDigits: currency === 'TZS' ? 0 : 2 })}`;
-  const sw = owner.account.locale === 'sw';
-  const text = sw ? `Tumepokea malipo yako ya ${amount} (Kumb. ${reference}). Asante!` : `We received your payment of ${amount} (Ref ${reference}). Thank you!`;
-  if (owner.user.email) await notifyEmail(ctx, owner.user.email, sw ? 'Malipo yamepokelewa' : 'Payment received', text);
+  if (owner.user.email) await sendBrandedEmail(ctx, owner.user.email, 'topup_receipt', owner.account.locale, { amount, reference });
 }
 
 // ---------------- Bank transfers ----------------

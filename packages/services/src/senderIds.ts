@@ -5,8 +5,9 @@ import { requireRole, requireStaff, requireWrite, tenant, type Principal } from 
 import { AppError, forbidden, invalid, notFound } from './errors';
 import { audit } from './audit';
 import { getSetting } from './settings';
-import { notifyEmail, notifySms, notifyStaff } from './notify';
+import { notifySms, notifyStaff } from './notify';
 import { decryptBuffer, encryptBuffer, randomToken } from './crypto';
+import { sendBrandedEmail } from './emails';
 
 const ALLOWED_MIME = ['application/pdf', 'image/png', 'image/jpeg'];
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -75,7 +76,7 @@ export async function decideSenderId(ctx: Ctx, staff: Principal, input: { sender
     const text = input.status === 'approved'
       ? sw ? `Jina la mtumaji "${row.senderId.name}" limekubaliwa kwa ${input.network}.` : `Sender ID "${row.senderId.name}" is approved for ${input.network}.`
       : sw ? `Jina la mtumaji "${row.senderId.name}" limekataliwa kwa ${input.network}: ${input.reason}` : `Sender ID "${row.senderId.name}" was rejected for ${input.network}: ${input.reason}`;
-    if (owner?.user.email) await notifyEmail(ctx, owner.user.email, sw ? 'Jina la mtumaji' : 'Sender ID update', text);
+    if (owner?.user.email) await sendBrandedEmail(ctx, owner.user.email, 'sender_id_decision', row.senderId.account.locale, { name: row.senderId.name, network: input.network, approved: input.status === 'approved', reason: input.reason });
     if (owner?.user.phoneE164) await notifySms(ctx, owner.user.phoneE164, text);
   }
   return after;

@@ -1,7 +1,7 @@
 {
   "_note": "Kiswahili translation for native-speaker review before launch.",
   "nav": {
-    "home": "Nyumbani",
+    "home": "Mwanzo wa PHOTOASMS",
     "pricing": "Bei",
     "help": "Msaada",
     "support": "Wasiliana nasi",
@@ -20,7 +20,8 @@
     "developers": "Wasanidi",
     "admin": "Utawala",
     "language": "Lugha",
-    "skip": "Ruka hadi maudhui"
+    "skip": "Ruka hadi maudhui",
+    "main": "Kuu"
   },
   "landing": {
     "title": "SMS kwa wingi kwa biashara za Tanzania",

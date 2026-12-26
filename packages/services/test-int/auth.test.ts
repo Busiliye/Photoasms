@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { generateSync } from 'otplib';
-import { auth, contacts, messaging, decrypt, AppError } from '../src';
+import { auth, contacts, messaging, decrypt, AppError, withTenant } from '../src';
 import { db, makeHarness, newCustomer, resetDb, seedBasics, type Harness } from './harness';
 
 let h: Harness;
@@ -109,6 +109,27 @@ describe('M1 accounts and access', () => {
     expect(prev.totalRecipients).toBe(0);
     expect((await contacts.listContacts(h.ctx, a.p)).items).toHaveLength(0);
     expect((await db.contact.findUniqueOrThrow({ where: { id: bc.id } })).firstName).toBe('Neema');
+  });
+
+  it('row-level security backstop: inside withTenant, queries without an account filter see only that account (test 10, database layer)', async () => {
+    const a = await newCustomer(h);
+    const b = await newCustomer(h);
+    await contacts.createContact(h.ctx, a.p, { phone: '0713 111 222', firstName: 'Asha' });
+    const bc = await contacts.createContact(h.ctx, b.p, { phone: '0713 222 444', firstName: 'Neema' });
+    const seen = await withTenant(h.ctx, a.account.id, async (t) => ({
+      contacts: await t.db.contact.findMany(),
+      byId: await t.db.contact.findUnique({ where: { id: bc.id } }),
+      accounts: await t.db.account.findMany({ select: { id: true } }),
+      raw: await t.db.$queryRaw<{ n: bigint }[]>`SELECT COUNT(*)::bigint AS n FROM "Contact" WHERE "accountId" = ${b.account.id}`,
+    }));
+    expect(seen.contacts.map((c) => c.firstName)).toEqual(['Asha']);
+    expect(seen.byId).toBeNull();
+    expect(seen.accounts).toEqual([{ id: a.account.id }]);
+    expect(Number(seen.raw[0]!.n)).toBe(0);
+    // Writing a row for another account is refused by the policy's WITH CHECK.
+    await expect(withTenant(h.ctx, a.account.id, (t) => t.db.contactGroup.create({ data: { accountId: b.account.id, name: 'sneaky' } }))).rejects.toThrow();
+    // Outside withTenant (background jobs, staff tools) nothing changes.
+    expect(await db.contact.count({ where: { accountId: { in: [a.account.id, b.account.id] } } })).toBe(2);
   });
 
   it('staff impersonation is read-only and audited', async () => {

@@ -12,10 +12,19 @@ export default async function ImportPage({ params }: { params: Promise<{ id: str
   const imp = await contacts.getImport(getCtx(), p, id);
   const split = imp.networkSplit as Record<string, number>;
   const done = imp.status !== 'processing';
+  const processed = imp.validRows + imp.invalidRows + imp.duplicateRows;
+  const pct = imp.totalRows ? Math.min(100, Math.round((done ? imp.totalRows : processed) / imp.totalRows * 100)) : 100;
   return (
     <>
       {!done && <meta httpEquiv="refresh" content="3" />}
       <PageTitle sub={`${L('Started', 'Ilianza')} ${when(imp.createdAt)}`}>{L('Import', 'Uingizaji')}: {imp.filename}</PageTitle>
+      <div className="mb-4">
+        <div className="mb-1 flex justify-between text-sm"><span>{done ? L('Import finished', 'Uingizaji umekamilika') : L('Importing…', 'Inaingiza…')}</span><span>{pct}%</span></div>
+        <div role="progressbar" aria-label={L('Import progress', 'Maendeleo ya uingizaji')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} className="h-3 w-full overflow-hidden rounded-full bg-slate-200">
+          <div className="h-full rounded-full bg-navy transition-all" style={{ width: `${pct}%` }} />
+        </div>
+        <p className="mt-1 text-xs text-muted">{(done ? imp.totalRows : processed).toLocaleString('en')} / {imp.totalRows.toLocaleString('en')} {L('rows checked', 'safu zimekaguliwa')}</p>
+      </div>
       <div className="mb-4 grid gap-3 sm:grid-cols-4">
         <Stat label={L('Status', 'Hali')} value={S(imp.status)} />
         <Stat label={L('Valid', 'Halali')} value={imp.validRows.toLocaleString('en')} sub={`${L('of', 'kati ya')} ${imp.totalRows.toLocaleString('en')} ${L('rows', 'safu')}`} />

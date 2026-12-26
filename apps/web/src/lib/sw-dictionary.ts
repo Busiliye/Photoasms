@@ -8,6 +8,8 @@
 const EXACT: Record<string, string> = {
   // Confirmations
   'Saved': 'Imehifadhiwa',
+  'Template saved': 'Kiolezo kimehifadhiwa',
+  'Template deleted': 'Kiolezo kimefutwa',
   'Done': 'Imekamilika',
   'Account deletion requested. Our team will contact you to confirm.': 'Ombi la kufuta akaunti limepokelewa. Timu yetu itawasiliana nawe kuthibitisha.',
   'Account status updated': 'Hali ya akaunti imesasishwa',

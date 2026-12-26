@@ -2,14 +2,15 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
 import { LocaleSwitch } from '@/components/LocaleSwitch';
+import { ThemeSwitch } from '@/components/ThemeSwitch';
 
 export default async function PublicLayout({ children }: { children: React.ReactNode }) {
   const t = await getTranslations();
   return (
     <div className="flex min-h-screen flex-col">
       <header className="bg-navy text-white">
-        <nav className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3" aria-label="Main">
-          <Link href="/" className="flex items-center" aria-label="PHOTOASMS home">
+        <nav className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3" aria-label={t('nav.main')}>
+          <Link href="/" className="flex items-center" aria-label={t('nav.home')}>
             <Image src="/brand/PHOTOASMS_logo_horizontal_transparent_dark-bg.png" alt="PHOTOASMS" width={160} height={39} priority />
           </Link>
           <div className="flex flex-wrap items-center gap-3 text-sm">
@@ -18,6 +19,7 @@ export default async function PublicLayout({ children }: { children: React.React
             <Link href="/login" className="hover:underline">{t('nav.login')}</Link>
             <Link href="/signup" className="rounded-lg bg-cta px-3 py-1.5 font-semibold hover:bg-cta-hover">{t('nav.signup')}</Link>
             <LocaleSwitch />
+            <ThemeSwitch />
           </div>
         </nav>
       </header>

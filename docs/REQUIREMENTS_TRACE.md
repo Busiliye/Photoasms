@@ -16,7 +16,7 @@ Maps the master prompt to code and tests. "Mock" = verified on mock providers on
 | 8 | API single/bulk, status, signed webhooks with retries | pass | `apps/api/test/integration/api.test.ts`, `messaging.test.ts` |
 | 9 | Admin approves sender for one network, changes rate and FX; audited | pass | `e2e/admin.spec.ts`, `billing.test.ts` |
 | 10 | Customer A cannot reach B's data (UI and API) | pass | `api.test.ts` (all endpoints), `e2e/customer.spec.ts` (UI) |
-| 11 | Whole UI switches EN/SW | pass (customer-facing) | `e2e/customer.spec.ts` checks public pages, auth, dashboard, wallet, contacts, settings, composer, sender IDs and reports in Kiswahili. Admin console is English by decision B10. |
+| 11 | Whole UI switches EN/SW | pass | `e2e/customer.spec.ts` (public pages, auth, customer area) and `e2e/admin.spec.ts` (all 13 admin pages, notices and status labels) |
 | 12 | Scheduled campaigns at EAT time; pause/cancel release holds | pass | `messaging.test.ts` |
 | 13 | 100,000-recipient campaign queues without blocking | pass (mock) | `scripts/load-test.ts` (`pnpm load`); results in `docs/LOAD_TEST_RESULTS.md`. The web request only previews and holds (about 3 s for 100,000); expansion, sending and DLRs run in the worker. Regression test for the >32k parameter-limit bug in `messaging.test.ts`. |
 | 14 | Password reset; staff need 2FA; lockout | pass | `auth.test.ts`, `e2e/admin.spec.ts` |

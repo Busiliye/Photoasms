@@ -36,14 +36,14 @@ export default async function Reports({ searchParams }: { searchParams: Promise<
         <label className="text-sm"><span className="mb-1 block font-medium">{L('To', 'Kwa')}</span><input type="date" name="to" defaultValue={toS} className="rounded-lg border border-slate-300 px-3 py-2" /></label>
         <Button kind="navy">{L('Show', 'Onyesha')}</Button>
         <span className="ml-auto flex flex-wrap gap-3 text-sm">
-          <a className="text-navy underline" href={`/app/download/messages?${qs}&format=csv`}>Messages CSV</a>
+          <a className="text-navy underline" href={`/app/download/messages?${qs}&format=csv`}>{L('Messages CSV', 'Jumbe CSV')}</a>
           <a className="text-navy underline" href={`/app/download/messages?${qs}&format=xlsx`}>{L('Messages Excel', 'Jumbe Excel')}</a>
           <a className="text-navy underline" href={`/app/download/transactions?${qs}&format=xlsx`}>{L('Transactions Excel', 'Miamala Excel')}</a>
         </span>
       </form>
-      <Card title={`Spend per day · total ${fmt(total, spend.currency)}`}>
+      <Card title={`${L('Spend per day', 'Matumizi kwa siku')} · ${L('total', 'jumla')} ${fmt(total, spend.currency)}`}>
         {spend.days.length ? (
-          <div className="flex h-40 items-end gap-1 overflow-x-auto" role="img" aria-label={`Daily spend from ${fromS} to ${toS}`}>
+          <div className="flex h-40 items-end gap-1 overflow-x-auto" role="img" aria-label={`${L('Daily spend from', 'Matumizi ya kila siku kuanzia')} ${fromS} ${L('to', 'hadi')} ${toS}`}>
             {spend.days.map((d) => (
               <div key={d.day} className="flex min-w-6 flex-1 flex-col items-center justify-end" title={`${d.day}: ${fmt(d.micros, spend.currency)}`}>
                 <div className="w-full rounded-t bg-navy" style={{ height: `${max ? Math.max(4, Number((d.micros * 100n) / max)) : 0}%` }} />

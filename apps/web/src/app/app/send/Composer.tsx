@@ -99,8 +99,8 @@ export function Composer({ senders, groups, templates, defaultLocale }: { sender
           <textarea name="body" required rows={5} value={body} onChange={(e) => setBody(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2" />
         </label>
         <p className="text-xs text-muted" aria-live="polite" data-testid="segment-counter">
-          {seg.characters} {t('chars')} · {seg.segments} {t('segments')} · {t('encoding')} {seg.encoding} · {seg.remainingInSegment} left in this segment
-          {seg.nonGsmChars.length > 0 && <> · Special characters: <span className="font-mono">{seg.nonGsmChars.join(' ')}</span></>}
+          {seg.characters} {t('chars')} · {seg.segments} {t('segments')} · {t('encoding')} {seg.encoding} · {seg.remainingInSegment} {L('left in this segment', 'zimebaki kwenye kipande hiki')}
+          {seg.nonGsmChars.length > 0 && <> · {L('Special characters', 'Herufi maalum')}: <span className="font-mono">{seg.nonGsmChars.join(' ')}</span></>}
         </p>
         <p className="text-xs text-muted">{t('mergeHint')}</p>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -154,7 +154,7 @@ export function Composer({ senders, groups, templates, defaultLocale }: { sender
             </dl>
             {pv.byNetwork.length > 0 && (
               <table className="w-full text-xs">
-                <thead><tr className="text-left text-muted"><th>Network</th><th>{L('Recipients', 'Wapokeaji')}</th><th>Cost</th></tr></thead>
+                <thead><tr className="text-left text-muted"><th>{L('Network', 'Mtandao')}</th><th>{L('Recipients', 'Wapokeaji')}</th><th>{L('Cost', 'Gharama')}</th></tr></thead>
                 <tbody>{pv.byNetwork.map((n) => <tr key={n.network}><td>{n.network}</td><td>{n.recipients}</td><td>{n.cost}</td></tr>)}</tbody>
               </table>
             )}

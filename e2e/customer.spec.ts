@@ -78,7 +78,7 @@ test('AT11: the interface switches between English and Kiswahili', async ({ page
   await signUp(page, phone);
   await expect(page.getByRole('link', { name: 'Tuma SMS' }).first()).toBeVisible();
   await expect(page.getByText('Salio linalopatikana')).toBeVisible();
-  for (const [path, text] of [['/app/wallet', 'Ongeza salio kwa pesa za simu'], ['/app/contacts', 'Anwani zote'], ['/app/settings', 'Wasifu wa biashara'], ['/app/send', 'Gharama na ukaguzi'], ['/app/sender-ids', 'Omba jina la mtumaji'], ['/app/reports', 'Jumbe kwa hali']] as const) {
+  for (const [path, text] of [['/app/wallet', 'Ongeza salio kwa pesa za simu'], ['/app/wallet', 'Sarafu ya pochi: TZS'], ['/app/contacts', 'Anwani zote'], ['/app/settings', 'Wasifu wa biashara'], ['/app/send', 'Gharama na ukaguzi'], ['/app/sender-ids', 'Omba jina la mtumaji'], ['/app/reports', 'Jumbe kwa hali']] as const) {
     await page.goto(path);
     await expect(page.getByText(text).first()).toBeVisible();
   }

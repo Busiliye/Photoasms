@@ -1,4 +1,4 @@
-import { lt } from '@/lib/lt';
+import { lt, ls } from '@/lib/lt';
 import Link from 'next/link';
 import { auth, support } from '@photoasms/services';
 import { privacyAction, profileAction, securityAction, teamAction } from '@/app/app/actions';
@@ -9,6 +9,7 @@ export const metadata = { title: 'Settings' };
 
 export default async function Settings({ searchParams }: { searchParams: Promise<{ ok?: string; err?: string; tab?: string }> }) {
   const L = await lt();
+  const S = await ls();
   const p = await requireCustomer();
   const sp = await searchParams;
   const ctx = getCtx();
@@ -47,7 +48,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
       {tab === 'team' && (
         <div className="grid gap-4 lg:grid-cols-2">
           <Card title={L('Members', 'Wanatimu')}>
-            <Table head={[L('Name', 'Jina'), L('Login', 'Kuingia'), L('Role', 'Jukumu'), '']} rows={members.map((m) => [m.user.name ?? '—', m.user.phoneE164 ?? m.user.email ?? '', m.role, owner && m.userId !== p.userId ? <form key="r" action={teamAction}><input type="hidden" name="op" value="remove" /><input type="hidden" name="userId" value={m.userId} /><button className="text-sm text-bad underline">{L('Remove', 'Ondoa')}</button></form> : ''])} />
+            <Table head={[L('Name', 'Jina'), L('Login', 'Kuingia'), L('Role', 'Jukumu'), '']} rows={members.map((m) => [m.user.name ?? '—', m.user.phoneE164 ?? m.user.email ?? '', S(m.role), owner && m.userId !== p.userId ? <form key="r" action={teamAction}><input type="hidden" name="op" value="remove" /><input type="hidden" name="userId" value={m.userId} /><button className="text-sm text-bad underline">{L('Remove', 'Ondoa')}</button></form> : ''])} />
             <p className="mt-3 text-xs text-muted">{L('Owner: everything, including billing, API keys and team. Manager: send, contacts, templates and reports. Agent: send and contacts, and sees only their own messages.', 'Mmiliki: kila kitu, ikiwemo malipo, funguo za API na timu. Meneja: kutuma, anwani, violezo na ripoti. Wakala: kutuma na anwani, na huona jumbe zake tu.')}</p>
           </Card>
           {owner && (
@@ -115,7 +116,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
           <Card title={L('Export your data', 'Pakua taarifa zako')}>
             <p className="mb-3 text-sm text-muted">{L('Download your contacts, consents and message history (CSV).', 'Pakua anwani, ridhaa na historia ya jumbe zako (CSV).')}</p>
             {owner && <form action={privacyAction}><input type="hidden" name="op" value="export" /><Button kind="navy">{L('Prepare export', 'Andaa upakuaji')}</Button></form>}
-            <Table head={[L('Request', 'Ombi'), L('Status', 'Hali'), L('Date', 'Tarehe'), '']} rows={requests.map((r) => [r.type.startsWith('delete:') ? 'Delete person' : r.type.replace('_', ' '), r.status, when(r.createdAt), r.type === 'export' && r.status === 'completed' ? <a key="d" className="text-navy underline" href={`/app/download/data-export?id=${r.id}`}>{L('Download', 'Pakua')}</a> : ''])} empty={L('No requests yet.', 'Bado hakuna maombi.')} />
+            <Table head={[L('Request', 'Ombi'), L('Status', 'Hali'), L('Date', 'Tarehe'), '']} rows={requests.map((r) => [r.type.startsWith('delete:') ? L('Delete person', 'Futa mtu') : S(r.type), S(r.status), when(r.createdAt), r.type === 'export' && r.status === 'completed' ? <a key="d" className="text-navy underline" href={`/app/download/data-export?id=${r.id}`}>{L('Download', 'Pakua')}</a> : ''])} empty={L('No requests yet.', 'Bado hakuna maombi.')} />
           </Card>
           {owner && (
             <Card title={L('Delete a person’s data', 'Futa taarifa za mtu')}>

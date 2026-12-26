@@ -19,7 +19,7 @@ Updated: 2026-12-26. Status key: done · partial · todo. "Mock" means it runs e
 ## Test status (final check 2026-12-26, from a freshly created, migrated and seeded database)
 
 - Unit + integration (Vitest): 124 of 124 passed (83 unit, 41 integration).
-- Browser (Playwright, phone-sized viewport): 7 of 7 passed.
+- Browser (Playwright, phone-sized viewport): 7 of 7 passed (AT11 now also covers all 13 admin pages in Kiswahili).
 - Smoke test against running api, worker and web: 10 of 10 passed (API send delivered in about 1.5 s).
 - Load test 20,000 recipients (final check): expand 4,416/s, send 3,767/s, DLRs 247/s; 19,974 delivered, 26 failed (mock failure tails); holds settled; web p95 10 ms during the run, 0 errors.
 - Load test 100,000 recipients (earlier the same day): expand 2,489/s, send 3,209/s, DLRs 210/s; all checks pass. See docs/LOAD_TEST_RESULTS.md.
@@ -28,7 +28,6 @@ Updated: 2026-12-26. Status key: done · partial · todo. "Mock" means it runs e
 
 ## Known gaps
 
-- The admin console is English only (decision B10); all customer-facing pages are bilingual.
 - Kiswahili strings need native-speaker review.
 - Nothing has been sent over a real network or paid through a real wallet yet.
 - Docker Compose, Caddy and the Dockerfile could not be run here (no Docker in the build machine). Run `docker compose up` once on the server before go-live.

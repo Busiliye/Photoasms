@@ -44,6 +44,25 @@ test('AT14 + AT9 (UI): staff must set up 2FA; admin approves a sender ID for one
   await cust.goto('/app/sender-ids');
   await expect(cust.locator('tr', { hasText: name })).toContainText('VODACOM: approved');
   await expect(cust.locator('tr', { hasText: name })).toContainText('AIRTEL: pending');
+  // AT11 for the staff console: every admin page switches to Kiswahili, including notices and status labels.
+  await page.goto('/admin');
+  await page.getByRole('button', { name: /Kiswahili/ }).click();
+  await expect(page.getByRole('heading', { name: 'Muhtasari wa jukwaa' })).toBeVisible();
+  for (const [path, heading] of [
+    ['/admin/customers', 'Wateja'], ['/admin/payments', 'Malipo'], ['/admin/finance', 'Fedha'], ['/admin/senders', 'Foleni ya majina ya mtumaji'],
+    ['/admin/review', 'Foleni ya ukaguzi'], ['/admin/pricing', 'Bei, njia na viambishi'], ['/admin/content', 'Kanuni za maudhui na waliojiondoa kwenye jukwaa'],
+    ['/admin/tickets', 'Tiketi za msaada'], ['/admin/audit', 'Kumbukumbu za ukaguzi'], ['/admin/health', 'Afya ya mfumo'], ['/admin/staff', 'Wafanyakazi'], ['/admin/settings', 'Mipangilio ya jukwaa'],
+  ] as const) {
+    await page.goto(path);
+    await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
+  }
+  await page.goto('/admin/senders');
+  const swCard = page.locator('section', { hasText: `${name} · AIRTEL` });
+  await expect(swCard).toContainText('inasubiri');
+  await swCard.getByRole('button', { name: 'Weka imewasilishwa' }).click();
+  await expect(page.getByRole('main').getByRole('status')).toContainText('Imewekwa: imewasilishwa');
+  await page.getByRole('button', { name: 'English' }).click();
+  await expect(page.getByRole('heading', { name: 'Platform overview' })).toBeVisible();
 });
 
 test('AT14: the account locks after repeated failed logins', async ({ page }) => {

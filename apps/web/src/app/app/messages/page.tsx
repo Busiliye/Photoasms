@@ -19,7 +19,7 @@ export default async function Messages({ searchParams }: { searchParams: Promise
     <>
       <PageTitle>{L('Messages', 'Jumbe')}</PageTitle>
       {detail && (
-        <Card title={`Message to ${detail.toE164}`} className="mb-4">
+        <Card title={`${L('Message to', 'Ujumbe kwa')} ${detail.toE164}`} className="mb-4">
           <p className="whitespace-pre-wrap rounded-lg bg-slate-50 p-3 text-sm">{detail.body}</p>
           <p className="mt-2 text-sm">{L('Status', 'Hali')} <Badge>{detail.status}</Badge> · {detail.network ?? 'unknown network'} · {detail.segments} segment(s) · {fmt(detail.priceMicros, detail.currency)} · sender {detail.senderName}</p>
           <Table head={[L('Time', 'Muda'), L('Event', 'Tukio'), L('Detail', 'Maelezo')]} rows={detail.events.map((e) => [when(e.at), e.status, e.detail ?? ''])} empty={L('No events yet.', 'Bado hakuna matukio.')} />

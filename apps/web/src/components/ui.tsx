@@ -1,5 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { getLocale } from 'next-intl/server';
+import { swStatus, swText } from '@/lib/sw-dictionary';
 
 export function Card({ title, children, actions, className = '' }: { title?: ReactNode; children: ReactNode; actions?: ReactNode; className?: string }) {
   return (
@@ -24,9 +26,10 @@ export function PageTitle({ children, sub }: { children: ReactNode; sub?: ReactN
   );
 }
 
-export function Notice({ sp }: { sp: { ok?: string; err?: string } }) {
-  if (sp.err) return <p role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-bad">{sp.err}</p>;
-  if (sp.ok) return <p role="status" className="mb-4 rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-sm text-ok">{sp.ok}</p>;
+export async function Notice({ sp }: { sp: { ok?: string; err?: string } }) {
+  const tr = (await getLocale()) === 'sw' ? swText : (x: string) => x;
+  if (sp.err) return <p role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-bad">{tr(sp.err)}</p>;
+  if (sp.ok) return <p role="status" className="mb-4 rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-sm text-ok">{tr(sp.ok)}</p>;
   return null;
 }
 
@@ -112,8 +115,9 @@ const tone: Record<string, string> = {
   delivered: 'bg-green-100 text-green-800', approved: 'bg-green-100 text-green-800', completed: 'bg-green-100 text-green-800', succeeded: 'bg-green-100 text-green-800', active: 'bg-green-100 text-green-800', ok: 'bg-green-100 text-green-800',
   failed: 'bg-red-100 text-red-800', rejected: 'bg-red-100 text-red-800', cancelled: 'bg-slate-200 text-slate-700', suspended: 'bg-red-100 text-red-800', expired: 'bg-slate-200 text-slate-700',
 };
-export function Badge({ children }: { children: string }) {
-  return <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${tone[children] ?? 'bg-amber-100 text-amber-900'}`}>{children.replaceAll('_', ' ')}</span>;
+export async function Badge({ children }: { children: string }) {
+  const label = (await getLocale()) === 'sw' ? swStatus(children) : children.replaceAll('_', ' ');
+  return <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${tone[children] ?? 'bg-amber-100 text-amber-900'}`}>{label}</span>;
 }
 
 export function Stat({ label, value, sub }: { label: string; value: ReactNode; sub?: ReactNode }) {

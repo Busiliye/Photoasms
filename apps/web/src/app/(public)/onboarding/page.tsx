@@ -19,7 +19,7 @@ export default async function Onboarding({ searchParams }: { searchParams: Promi
         <p className="text-xs text-muted">{t('currencyHint')}</p>
         <label className="flex items-start gap-2 text-sm">
           <input type="checkbox" name="acceptTerms" required className="mt-1" />
-          <span>{t('terms')} (<Link href="/terms" className="underline" target="_blank">Terms</Link>, <Link href="/privacy" className="underline" target="_blank">Privacy</Link>)</span>
+          <span>{t('terms')} (<Link href="/terms" className="underline" target="_blank">{t('termsLink')}</Link>, <Link href="/privacy" className="underline" target="_blank">{t('privacyLink')}</Link>)</span>
         </label>
         <Button className="w-full">{t('create')}</Button>
       </form>

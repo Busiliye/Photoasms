@@ -25,14 +25,14 @@ export default async function Developers({ searchParams }: { searchParams: Promi
           <Table head={[L('Name', 'Jina'), L('Key', 'Ufunguo'), L('Permissions', 'Ruhusa'), L('Last used', 'Ilitumika mwisho'), '']} rows={keys.map((k) => [k.name, <code key="p">…{k.prefix}</code>, k.scopes.join(', '), when(k.lastUsedAt), k.revokedAt ? <Badge key="r">revoked</Badge> : <form key="f" action={revokeKeyAction}><input type="hidden" name="id" value={k.id} /><button className="text-sm text-bad underline">{L('Revoke', 'Batilisha')}</button></form>])} empty={L('No API keys yet.', 'Bado hakuna funguo za API.')} />
           {p.role === 'owner' && (
             <form action={createKeyAction} className="mt-4 space-y-3 border-t border-line pt-4">
-              <Field label={L('Key name', 'Jina la ufunguo')} name="name" required placeholder="Website orders" />
+              <Field label={L('Key name', 'Jina la ufunguo')} name="name" required placeholder={L('Website orders', 'Oda za tovuti')} />
               <fieldset className="text-sm"><legend className="mb-1 font-medium">{L('Permissions', 'Ruhusa')}</legend>{apiKeys.API_SCOPES.map((s) => <label key={s} className="mr-3 inline-flex items-center gap-1"><input type="checkbox" name="scopes" value={s} defaultChecked={s.startsWith('messages')} /> {s}</label>)}</fieldset>
               <Button>{L('Create key', 'Unda ufunguo')}</Button>
             </form>
           )}
         </Card>
-        <Card title="Webhooks">
-          <p className="mb-2 text-xs text-muted">Each request carries <code>X-Photoasms-Signature: t=…,v1=…</code>: an HMAC-SHA256 of <code>t.body</code> with your signing secret.</p>
+        <Card title={L('Webhooks', 'Webhooks')}>
+          <p className="mb-2 text-xs text-muted">{L('Each request carries', 'Kila ombi lina')} <code>X-Photoasms-Signature: t=…,v1=…</code>: {L('an HMAC-SHA256 of', 'HMAC-SHA256 ya')} <code>t.body</code> {L('with your signing secret.', 'kwa siri yako ya kusaini.')}</p>
           <Table head={['URL', L('Events', 'Matukio'), '', '']} rows={hooks.map((h) => [
             <a key="u" href={`/app/developers?hook=${h.id}`} className="break-all text-navy underline">{h.url}</a>,
             h.events.join(', '),
@@ -42,7 +42,7 @@ export default async function Developers({ searchParams }: { searchParams: Promi
           {p.role === 'owner' && (
             <form action={webhookAction} className="mt-4 space-y-3 border-t border-line pt-4">
               <input type="hidden" name="op" value="create" />
-              <Field label="HTTPS URL" name="url" required type="url" placeholder="https://example.co.tz/hooks/sms" />
+              <Field label={L('HTTPS URL', 'Anwani ya HTTPS')} name="url" required type="url" placeholder="https://example.co.tz/hooks/sms" />
               <fieldset className="text-sm"><legend className="mb-1 font-medium">{L('Events', 'Matukio')}</legend>{webhooks.WEBHOOK_EVENTS.filter((e) => e !== 'test').map((e) => <label key={e} className="mr-3 inline-flex items-center gap-1"><input type="checkbox" name="events" value={e} defaultChecked /> {e}</label>)}</fieldset>
               <Button>{L('Add webhook', 'Ongeza webhook')}</Button>
             </form>

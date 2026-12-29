@@ -1,6 +1,6 @@
 import { calculateSegments, isInQuietHours, nextAllowedSendTime, normalizeTzPhone, optOutLine, parseNumberList, renderTemplate, type NetworkCode, NETWORKS, parseUnits, formatMoney, money } from '@photoasms/core';
 import { Prisma, type Campaign, type Currency, type Message, type MessageType } from '@photoasms/db';
-import type { RawCallback, SubmitResult } from '@photoasms/providers';
+import type { DeliveryUpdate, RawCallback, SubmitResult } from '@photoasms/providers';
 import { now, type Ctx } from './context';
 import { actorOf, ownOnly, requireRole, requireScope, requireWrite, tenant, type Principal } from './access';
 import { AppError, invalid, notFound } from './errors';
@@ -363,10 +363,10 @@ export async function sendMessages(ctx: Ctx, messageIds: string[]) {
   if (accepted.length) {
     const values = Prisma.join(accepted.map((m) => {
       const r = byId.get(m.id) as Extract<SubmitResult, { ok: true }>;
-      return Prisma.sql`(${m.id}, ${r.providerMessageId ?? null}, ${r.costMicros ?? null}::bigint)`;
+      return Prisma.sql`(${m.id}, ${r.providerMessageId ?? null}, ${r.costMicros ?? null}::bigint, ${r.providerCode ?? ctx.sms.code})`;
     }));
     await ctx.db.$transaction([
-      ctx.db.$executeRaw`UPDATE "Message" AS m SET "status" = 'sent'::"MessageStatus", "providerCode" = ${ctx.sms.code}, "providerMsgId" = v.pid, "submittedAt" = ${t}, "attempts" = m."attempts" + 1, "costMicros" = COALESCE(v.cost, m."costMicros") FROM (VALUES ${values}) AS v(id, pid, cost) WHERE m.id = v.id AND m."status" = 'queued'::"MessageStatus"`,
+      ctx.db.$executeRaw`UPDATE "Message" AS m SET "status" = 'sent'::"MessageStatus", "providerCode" = v.code, "providerMsgId" = v.pid, "submittedAt" = ${t}, "attempts" = m."attempts" + 1, "costMicros" = COALESCE(v.cost, m."costMicros") FROM (VALUES ${values}) AS v(id, pid, cost, code) WHERE m.id = v.id AND m."status" = 'queued'::"MessageStatus"`,
       ctx.db.messageEvent.createMany({ data: accepted.map((m) => ({ messageId: m.id, status: 'sent' as const, at: t })) }),
     ]);
   }
@@ -429,21 +429,23 @@ async function emitStatus(ctx: Ctx, m: Pick<Message, 'id' | 'accountId' | 'toE16
 // ---------------- Delivery reports ----------------
 const FINAL = new Set(['delivered', 'failed', 'rejected', 'expired']);
 
-export async function handleDeliveryReport(ctx: Ctx, raw: RawCallback) {
-  const dedupeKey = `dlr:${ctx.sms.code}:${sha256(JSON.stringify(raw.body ?? {}) + JSON.stringify(raw.query ?? {}))}`;
+export async function handleDeliveryReport(ctx: Ctx, raw: RawCallback, providerCode: string = ctx.sms.code) {
+  const sms = ctx.sms.route?.(providerCode) ?? ctx.sms;
+  const code = sms.code;
+  const dedupeKey = `dlr:${code}:${sha256(JSON.stringify(raw.body ?? {}) + JSON.stringify(raw.query ?? {}))}`;
   // Look first so an ordinary duplicate is not logged as a database error; the unique key still decides races.
   if (await ctx.db.rawCallback.findUnique({ where: { dedupeKey }, select: { id: true } })) return { duplicate: true, updated: 0 };
   let rawRow;
   try {
-    rawRow = await ctx.db.rawCallback.create({ data: { source: `dlr:${ctx.sms.code}`, headers: raw.headers as Prisma.InputJsonValue, body: ((raw.body ?? raw.query) ?? {}) as Prisma.InputJsonValue, dedupeKey } });
+    rawRow = await ctx.db.rawCallback.create({ data: { source: `dlr:${code}`, headers: raw.headers as Prisma.InputJsonValue, body: ((raw.body ?? raw.query) ?? {}) as Prisma.InputJsonValue, dedupeKey } });
   } catch (e) {
     if ((e as Prisma.PrismaClientKnownRequestError).code === 'P2002') return { duplicate: true, updated: 0 };
     throw e;
   }
-  const updates = ctx.sms.parseDeliveryReport(raw);
+  const updates = sms.parseDeliveryReport(raw);
   let updated = 0;
   for (const u of updates) {
-    const m = await ctx.db.message.findFirst({ where: { providerCode: ctx.sms.code, providerMsgId: u.providerMessageId } });
+    const m = await ctx.db.message.findFirst({ where: { providerCode: code, providerMsgId: u.providerMessageId } });
     if (!m) continue;
     if (FINAL.has(m.status) && m.status === u.status) continue; // duplicate report
     if (u.status === 'sent') {
@@ -451,19 +453,35 @@ export async function handleDeliveryReport(ctx: Ctx, raw: RawCallback) {
       continue;
     }
     if (m.status === 'delivered') continue; // never downgrade a delivered message
-    const decision = u.status === 'delivered' ? 'capture' : await refundDecision(ctx, u.status === 'rejected' ? 'rejected' : u.providerFault ? 'provider_fault' : u.status === 'expired' ? 'expired' : 'subscriber_fault');
-    await ctx.db.$transaction(async (tx) => {
-      await tx.message.update({ where: { id: m.id }, data: { status: u.status, errorCode: u.errorCode ?? null, deliveredAt: u.status === 'delivered' ? (u.at ?? now(ctx)) : undefined, finalAt: u.at ?? now(ctx), events: { create: { status: u.status, rawCallbackId: rawRow.id, detail: u.errorCode } } } });
-      await settle(ctx, m, decision, tx);
-    });
+    await applyFinalUpdate(ctx, m, u, { rawCallbackId: rawRow.id });
     updated++;
-    await emitStatus(ctx, { ...m, status: u.status, errorCode: u.errorCode ?? null });
   }
   await ctx.db.rawCallback.update({ where: { id: rawRow.id }, data: { processedAt: now(ctx) } });
   return { duplicate: false, updated };
 }
 
-/** Worker job: messages with no final report after the expiry window become "expired" (charged under D3). */
+/** Records a final delivery state for a message and settles its reserved money (capture or refund under D3). */
+async function applyFinalUpdate(ctx: Ctx, m: Message, u: DeliveryUpdate, src: { rawCallbackId?: string; detail?: string }) {
+  const decision = u.status === 'delivered' ? 'capture' : await refundDecision(ctx, u.status === 'rejected' ? 'rejected' : u.providerFault ? 'provider_fault' : u.status === 'expired' ? 'expired' : 'subscriber_fault');
+  await ctx.db.$transaction(async (tx) => {
+    await tx.message.update({ where: { id: m.id }, data: { status: u.status, errorCode: u.errorCode ?? null, deliveredAt: u.status === 'delivered' ? (u.at ?? now(ctx)) : undefined, finalAt: u.at ?? now(ctx), events: { create: { status: u.status, rawCallbackId: src.rawCallbackId, detail: src.detail ?? u.errorCode } } } });
+    await settle(ctx, m, decision, tx);
+  });
+  await emitStatus(ctx, { ...m, status: u.status, errorCode: u.errorCode ?? null });
+}
+
+/** Asks the provider for a missed report (some providers, such as NextSMS, never retry callbacks). */
+async function pullFinalStatus(ctx: Ctx, m: Message): Promise<DeliveryUpdate | null> {
+  if (!m.providerMsgId || !m.providerCode) return null;
+  const p = ctx.sms.route?.(m.providerCode) ?? (m.providerCode === ctx.sms.code ? ctx.sms : undefined);
+  const u = await p?.getStatus(m.providerMsgId).catch(() => null);
+  return u && FINAL.has(u.status) ? u : null;
+}
+
+/**
+ * Worker job: before a silent message expires, ask its provider once for the report. Messages still with no
+ * final report after the expiry window become "expired" (charged under D3).
+ */
 export async function expireStaleMessages(ctx: Ctx) {
   const hours = await getSetting(ctx, 'dlrExpiryHours');
   const cutoff = new Date(now(ctx).getTime() - hours * 3600_000);
@@ -472,6 +490,11 @@ export async function expireStaleMessages(ctx: Ctx) {
     const batch = await ctx.db.message.findMany({ where: { status: 'sent', submittedAt: { lt: cutoff } }, take: 500 });
     if (!batch.length) break;
     for (const m of batch) {
+      const pulled = await pullFinalStatus(ctx, m);
+      if (pulled) {
+        await applyFinalUpdate(ctx, m, pulled, { detail: `report pulled from ${m.providerCode}${pulled.errorCode ? `: ${pulled.errorCode}` : ''}` });
+        continue;
+      }
       const decision = await refundDecision(ctx, 'expired');
       await ctx.db.$transaction(async (tx) => {
         await tx.message.update({ where: { id: m.id }, data: { status: 'expired', errorCode: 'NO_DLR', finalAt: now(ctx), events: { create: { status: 'expired', detail: `no report after ${hours}h` } } } });
@@ -641,12 +664,13 @@ export async function sendSingle(ctx: Ctx, p: Principal, input: { to: string; bo
 }
 
 // ---------------- Inbound replies and opt-out links ----------------
-export async function handleInbound(ctx: Ctx, raw: RawCallback) {
-  const rawRow = await ctx.db.rawCallback.create({ data: { source: `inbound:${ctx.sms.code}`, headers: raw.headers as Prisma.InputJsonValue, body: (raw.body ?? {}) as Prisma.InputJsonValue } });
+export async function handleInbound(ctx: Ctx, raw: RawCallback, providerCode: string = ctx.sms.code) {
+  const sms = ctx.sms.route?.(providerCode) ?? ctx.sms;
+  const rawRow = await ctx.db.rawCallback.create({ data: { source: `inbound:${sms.code}`, headers: raw.headers as Prisma.InputJsonValue, body: (raw.body ?? {}) as Prisma.InputJsonValue } });
   const keywords = await getSetting(ctx, 'optOutKeywords');
   const { matchOptOutKeyword } = await import('@photoasms/core');
   const out: { from: string; matched: string | null; accountId: string | null }[] = [];
-  for (const m of ctx.sms.parseInbound(raw)) {
+  for (const m of sms.parseInbound(raw)) {
     const n = normalizeTzPhone(m.from);
     const from = n.ok ? n.e164 : m.from;
     const matched = matchOptOutKeyword(m.body, keywords);
@@ -654,7 +678,7 @@ export async function handleInbound(ctx: Ctx, raw: RawCallback) {
       (m.to ? await ctx.db.message.findFirst({ where: { toE164: from, senderName: m.to }, orderBy: { createdAt: 'desc' }, select: { accountId: true } }) : null) ??
       (await ctx.db.message.findFirst({ where: { toE164: from }, orderBy: { createdAt: 'desc' }, select: { accountId: true } }));
     const accountId = last?.accountId ?? null;
-    await ctx.db.inboundMessage.create({ data: { providerCode: ctx.sms.code, fromE164: from, to: m.to, body: m.body.slice(0, 1600), matchedKeyword: matched, accountId, rawCallbackId: rawRow.id } });
+    await ctx.db.inboundMessage.create({ data: { providerCode: sms.code, fromE164: from, to: m.to, body: m.body.slice(0, 1600), matchedKeyword: matched, accountId, rawCallbackId: rawRow.id } });
     if (matched && n.ok) {
       await applyOptOut(ctx, accountId, from, `keyword ${matched}`);
       const brand = await getSetting(ctx, 'brandName');

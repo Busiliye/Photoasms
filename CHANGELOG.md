@@ -3,6 +3,12 @@
 All notable changes. Dates are in East Africa Time.
 
 
+## 2026-12-29 (NextSMS)
+- NextSMS connector (send, delivery callbacks with verify token, report pull, balance, test mode). Very large NextSMS message ids are kept exact.
+- Optional backup SMS route (`SMS_BACKUP_PROVIDER`): messages the main provider cannot take because of its own temporary fault go through the backup in the same job; delivery reports are matched to the provider that took each message.
+- Before a silent message expires, its provider is asked once for the report (NextSMS never resends callbacks).
+- Tests: 154 unit and integration (144 before, plus 10 new).
+
 ## 2026-12-26 (gap fixes)
 - Whole admin console in Kiswahili; notices and status labels switch language.
 - Dark mode (device setting or toggle), Inter font, Lucide icons, bottom navigation bar on phones.

@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { messaging, payments, safeEqual, type Ctx } from '@photoasms/services';
-import type { RawCallback } from '@photoasms/providers';
+import { parseJsonKeepBigInts, type RawCallback } from '@photoasms/providers';
 
 /** The callback token is checked and then removed, so it is never stored with the raw payload. */
 const raw = (req: FastifyRequest): RawCallback => {
@@ -17,6 +17,15 @@ const raw = (req: FastifyRequest): RawCallback => {
  *  2. Restrict these paths by provider IP in Caddy (see GO_LIVE.md).
  */
 export function callbackRoutes(app: FastifyInstance, ctx: Ctx, callbackToken?: string) {
+  // Some providers (NextSMS) send message ids as integers too large for a JS number: keep them as strings.
+  app.addContentTypeParser('application/json', { parseAs: 'string' }, (_req, body, done) => {
+    try {
+      done(null, body === '' ? {} : parseJsonKeepBigInts(body as string));
+    } catch (e) {
+      done(Object.assign(e as Error, { statusCode: 400 }), undefined);
+    }
+  });
+  const smsCodes = (provider: string) => (ctx.sms.route?.(provider) ? provider : ctx.sms.code);
   const guard = (req: FastifyRequest, provider: string, expected: string) => {
     if (provider !== expected) throw Object.assign(new Error('Unknown provider'), { statusCode: 404, code: 'not_found' });
     if (callbackToken) {
@@ -25,13 +34,13 @@ export function callbackRoutes(app: FastifyInstance, ctx: Ctx, callbackToken?: s
     }
   };
   app.post<{ Params: { provider: string } }>('/callbacks/sms/:provider/dlr', { schema: { hide: true }, config: { rateLimit: { max: 3000, timeWindow: '1 minute' } } }, async (req) => {
-    guard(req, req.params.provider, ctx.sms.code);
-    const r = await messaging.handleDeliveryReport(ctx, raw(req));
+    guard(req, req.params.provider, smsCodes(req.params.provider));
+    const r = await messaging.handleDeliveryReport(ctx, raw(req), req.params.provider);
     return { ok: true, ...r };
   });
   app.post<{ Params: { provider: string } }>('/callbacks/sms/:provider/inbound', { schema: { hide: true }, config: { rateLimit: { max: 600, timeWindow: '1 minute' } } }, async (req) => {
-    guard(req, req.params.provider, ctx.sms.code);
-    const r = await messaging.handleInbound(ctx, raw(req));
+    guard(req, req.params.provider, smsCodes(req.params.provider));
+    const r = await messaging.handleInbound(ctx, raw(req), req.params.provider);
     return { ok: true, processed: r.length };
   });
   app.post<{ Params: { provider: string } }>('/callbacks/payments/:provider', { schema: { hide: true }, config: { rateLimit: { max: 600, timeWindow: '1 minute' } } }, async (req) => {

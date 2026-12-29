@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import ExcelJS from 'exceljs';
-import { MockProvider } from '@photoasms/providers';
+import { FailoverSmsProvider, MockProvider, NextSmsProvider } from '@photoasms/providers';
 import { calculateSegments } from '@photoasms/core';
 import { auth, contacts, ledger, messaging, senderIds, setSetting, webhooks, runJob } from '../src';
 import { balance, db, makeHarness, newCustomer, resetDb, seedBasics, skipReview, type Harness } from './harness';
@@ -351,5 +351,42 @@ describe('M6 compose and sending pipeline', () => {
     await db.suppression.create({ data: { accountId: c.account.id, phoneE164: numbers[35_000]!, reason: 'stop' } });
     const s = await contacts.suppressedSet(h.ctx, c.account.id, numbers);
     expect([...s]).toEqual([numbers[35_000]]);
+  });
+});
+
+describe('NextSMS main route with a backup', () => {
+  const fake = (handler: (url: string) => { status: number; text: string }) =>
+    (async (url: string) => { const r = handler(url); return new Response(r.text, { status: r.status }); }) as unknown as typeof fetch;
+
+  it('a NextSMS outage sends through the backup, and the backup delivery report settles the message', async () => {
+    const c = await newCustomer(h, { topUp: '10000', old: true });
+    const nextsms = new NextSmsProvider({ apiToken: 't', testMode: false, fetchImpl: fake(() => ({ status: 503, text: '{}' })) });
+    h.ctx.sms = new FailoverSmsProvider(nextsms, h.sms);
+    const { campaign } = await messaging.createCampaign(h.ctx, c.p, { body: 'Njia mbadala', messageType: 'transactional', recipients: { numbers: '+255754120011' } });
+    await h.drain({ dlr: false });
+    let m = await db.message.findFirstOrThrow({ where: { campaignId: campaign.id } });
+    expect(m.status).toBe('sent');
+    expect(m.providerCode).toBe('mock');
+    await new Promise((r) => setTimeout(r, 0));
+    for (const r of h.dlrs.splice(0)) await messaging.handleDeliveryReport(h.ctx, r, 'mock');
+    m = await db.message.findFirstOrThrow({ where: { campaignId: campaign.id } });
+    expect(m.status).toBe('delivered');
+    expect((await balance(c.account.id)).held).toBe(0n);
+  });
+
+  it('a missed NextSMS callback is pulled before the message would expire', async () => {
+    const c = await newCustomer(h, { topUp: '10000', old: true });
+    h.ctx.sms = new NextSmsProvider({ apiToken: 't', testMode: false, fetchImpl: fake((url) => url.includes('/reports')
+      ? { status: 200, text: '{"results":[{"messageId":28089492984101631440,"status":{"groupName":"DELIVERED","name":"DELIVERED"}}]}' }
+      : { status: 200, text: '{"messages":[{"to":"255754120012","status":{"groupId":18,"groupName":"PENDING","name":"ENROUTE (SENT)"},"messageId":28089492984101631440}]}' }) });
+    const { campaign } = await messaging.createCampaign(h.ctx, c.p, { body: 'Ripoti iliyopotea', messageType: 'transactional', recipients: { numbers: '+255754120012' } });
+    await h.drain();
+    let m = await db.message.findFirstOrThrow({ where: { campaignId: campaign.id } });
+    expect(m).toMatchObject({ status: 'sent', providerCode: 'nextsms', providerMsgId: '28089492984101631440' });
+    h.setNow(new Date(Date.now() + 73 * 3600_000));
+    await runJob(h.ctx, 'messages.expire', {});
+    m = await db.message.findFirstOrThrow({ where: { campaignId: campaign.id } });
+    expect(m.status).toBe('delivered');
+    expect((await balance(c.account.id)).held).toBe(0n);
   });
 });

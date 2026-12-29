@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { apiKeys, webhooks } from '@photoasms/services';
+import { FailoverSmsProvider, NextSmsProvider } from '@photoasms/providers';
 import { buildApp } from '../../src/app';
 import { db, makeHarness, newCustomer, resetDb, seedBasics, skipReview, type Harness } from '../../../../packages/services/test-int/harness';
 
@@ -115,6 +116,22 @@ describe('Developer API v1 (test 8 and test 10)', () => {
     expect(await db.suppression.count({ where: { accountId: c.account.id, phoneE164: '+255754222111' } })).toBe(1);
     const pay = await app.inject({ method: 'POST', url: '/callbacks/payments/mock', payload: { nonsense: true } });
     expect(pay.statusCode).toBe(422);
+  });
+
+  it('NextSMS callbacks keep huge message ids exact, and backup-route callbacks reach the backup provider', async () => {
+    const c = await newCustomer(h, { topUp: '10000', old: true });
+    const big = '28089492984101631440';
+    const nextsms = new NextSmsProvider({ apiToken: 't', testMode: false, verifyToken: 'vt', fetchImpl: (async () => new Response(`{"messages":[{"to":"255754222113","status":{"groupName":"PENDING","name":"ENROUTE (SENT)"},"messageId":${big}}]}`)) as unknown as typeof fetch });
+    h.ctx.sms = new FailoverSmsProvider(nextsms, h.sms);
+    const key = await keyFor(c.p);
+    const m = (await app.inject({ method: 'POST', url: '/v1/messages', headers: { authorization: `Bearer ${key}` }, payload: { to: '0754 222 113', body: 'x' } })).json();
+    await h.drain({ dlr: false });
+    expect(await db.message.findUniqueOrThrow({ where: { id: m.id } })).toMatchObject({ providerCode: 'nextsms', providerMsgId: big });
+    const r = await app.inject({ method: 'POST', url: '/callbacks/sms/nextsms/dlr', headers: { 'content-type': 'application/json' }, payload: `{"token":"vt","messageId":${big},"status":"DELIVERED","id":1}` });
+    expect(r.json()).toMatchObject({ ok: true, updated: 1 });
+    expect((await db.message.findUniqueOrThrow({ where: { id: m.id } })).status).toBe('delivered');
+    expect((await app.inject({ method: 'POST', url: '/callbacks/sms/mock/dlr', payload: { id: 'none', status: 'delivered' } })).statusCode).toBe(200);
+    expect((await app.inject({ method: 'POST', url: '/callbacks/sms/other/dlr', payload: {} })).statusCode).toBe(404);
   });
 
   it('with CALLBACK_TOKEN set, callbacks without the token are refused and the token is never stored', async () => {

@@ -20,7 +20,12 @@ export const envSchema = z.object({
     .string()
     .regex(/^[0-9a-f]{64}$/i, 'ENCRYPTION_KEY must be 64 hex chars (32 bytes)')
     .default('0000000000000000000000000000000000000000000000000000000000000000'),
-  SMS_PROVIDER: z.enum(['mock', 'africastalking']).default('mock'),
+  SMS_PROVIDER: z.enum(['mock', 'africastalking', 'nextsms']).default('mock'),
+  /** Optional backup route: messages the main provider cannot take (outage, no credit) go through this one. */
+  SMS_BACKUP_PROVIDER: z.enum(['none', 'africastalking', 'nextsms']).default('none'),
+  NEXTSMS_API_TOKEN: z.string().optional(),
+  NEXTSMS_VERIFY_TOKEN: z.string().optional(),
+  NEXTSMS_TEST_MODE: bool,
   AT_USERNAME: z.string().optional(),
   AT_API_KEY: z.string().optional(),
   AT_SANDBOX: bool,

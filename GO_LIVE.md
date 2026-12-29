@@ -39,7 +39,9 @@ Before you start, read [COMPLIANCE.md](COMPLIANCE.md). Licences and sender ID ap
 | `ENCRYPTION_KEY` | Run `openssl rand -hex 32`. **Store a copy somewhere safe (a password manager).** If you lose it, saved 2FA secrets, webhook secrets and stored documents can no longer be read. |
 | `POSTGRES_PASSWORD` | Run `openssl rand -hex 24` |
 | `CALLBACK_TOKEN` | Run `openssl rand -hex 24`. It goes at the end of every callback URL you give the providers (step d). |
-| `AT_USERNAME`, `AT_API_KEY` | Africa's Talking: sign up at africastalking.com, create your **live** app, then go to **Settings → API Key**. The username is your app's username (not "sandbox"). |
+| `NEXTSMS_API_TOKEN` | NextSMS (main SMS supplier): open an account at nextsms.co.tz, get your sender ID approved, then go to **Customer Profile → Customization → API Keys**. |
+| `NEXTSMS_VERIFY_TOKEN` | Run `openssl rand -hex 24`. You paste the same value into NextSMS in step (d). |
+| `AT_USERNAME`, `AT_API_KEY` | Backup SMS supplier (optional; set `SMS_BACKUP_PROVIDER=none` to skip). Africa's Talking: sign up at africastalking.com, create your **live** app, then go to **Settings → API Key**. The username is your app's username (not "sandbox"). |
 | `AZAMPAY_APP_NAME`, `AZAMPAY_CLIENT_ID`, `AZAMPAY_CLIENT_SECRET`, `AZAMPAY_API_KEY` | AzamPay merchant portal, after AzamPay approves your merchant account (they ask for business documents) |
 | `SMTP_URL`, `EMAIL_FROM` | An email-sending service (for example your hosting provider, Zoho or Brevo): `smtps://user:password@smtp.host:465` |
 | `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | Your own email and a strong password (12+ characters) for the first super admin |
@@ -50,24 +52,25 @@ Before you start, read [COMPLIANCE.md](COMPLIANCE.md). Licences and sender ID ap
 
 ## (d) Switch the mock providers off and connect the real ones
 
-1. In `.env`, confirm `SMS_PROVIDER=africastalking`, `AT_SANDBOX=false`, `PAYMENT_PROVIDER=azampay`, `AZAMPAY_SANDBOX=false` and `ALLOW_MOCK_PROVIDERS=false`.
+1. In `.env`, confirm `SMS_PROVIDER=nextsms`, `NEXTSMS_TEST_MODE=false`, `SMS_BACKUP_PROVIDER=africastalking` (or `none`), `AT_SANDBOX=false`, `PAYMENT_PROVIDER=azampay`, `AZAMPAY_SANDBOX=false` and `ALLOW_MOCK_PROVIDERS=false`.
 2. Start everything: `docker compose up -d --build`. The first start applies the database migrations and creates the super admin. No demo data is created in production.
-3. In the **Africa's Talking dashboard → SMS → SMS Callback URLs**, set:
+3. In the **NextSMS dashboard → Customization → Webhooks**, set the Delivery Callback URL to `https://api.photoasms.co.tz/callbacks/sms/nextsms/dlr?token=<CALLBACK_TOKEN>` and the Verify Token to your `NEXTSMS_VERIFY_TOKEN`. NextSMS does not resend a missed callback, so PHOTOASMS also asks NextSMS for the report of any message still waiting before it would expire.
+   If you use Africa's Talking as the backup, in the **Africa's Talking dashboard → SMS → SMS Callback URLs**, set:
    - Delivery reports: `https://api.photoasms.co.tz/callbacks/sms/africastalking/dlr?token=<CALLBACK_TOKEN>`
    - Incoming messages (after step h): `https://api.photoasms.co.tz/callbacks/sms/africastalking/inbound?token=<CALLBACK_TOKEN>`
 4. In the **AzamPay merchant portal**, set the callback URL to `https://api.photoasms.co.tz/callbacks/payments/azampay?token=<CALLBACK_TOKEN>`.
 5. Optional but recommended **(developer)**: allow callbacks only from the providers' IP addresses. Ask each provider for their published callback IPs, then uncomment and fill the `@callbacks` block in the `Caddyfile` and run `docker compose restart caddy`.
-6. Top up your **Africa's Talking account** (your upstream SMS balance). PHOTOASMS sells from this balance.
+6. Top up your **NextSMS account** (your upstream SMS balance), and keep some credit on the backup account. PHOTOASMS sells from these balances. If NextSMS is down or out of credit, messages go through the backup automatically.
 7. **Check:** `curl https://api.photoasms.co.tz/health` returns `{"status":"ok"}`, and https://photoasms.co.tz opens with a padlock.
 
-> The Africa's Talking and AzamPay adapters were written from their public documentation and tested offline. They have **not yet been run against the real services**. Do step (i) carefully, with small amounts first.
+> The NextSMS, Africa's Talking and AzamPay adapters were written from their public documentation and tested offline. They have **not yet been run against the real services**. Do step (i) carefully, with small amounts first.
 
 ## (e) Set prices and check the network prefixes
 
 1. Log in at `https://photoasms.co.tz/login` with `SEED_ADMIN_EMAIL`. You are asked to set up 2FA with an authenticator app, such as Google Authenticator or Microsoft Authenticator.
 2. **Admin → Pricing & routes**:
    - Set your selling price per SMS for each network, in TZS and USD, including volume tiers.
-   - Set the upstream cost from your Africa's Talking price list, so margins are correct.
+   - Set the upstream cost from your NextSMS price list (and the backup's), so margins are correct.
    - Update the USD→TZS exchange rate.
    The seeded prices (TZS 25/22/19) are placeholders.
 3. Check the **network prefix table** (which number ranges belong to Vodacom, Airtel, Yas/Tigo, Halotel and TTCL) against current information from the networks or TCRA. Mark each prefix as verified. The seeded table is marked *unverified*.

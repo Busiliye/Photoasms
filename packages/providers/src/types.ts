@@ -17,7 +17,7 @@ export interface OutboundSms {
 }
 
 export type SubmitResult =
-  | { messageId: string; ok: true; providerMessageId: string; costMicros?: bigint; costCurrency?: Currency }
+  | { messageId: string; ok: true; providerMessageId: string; costMicros?: bigint; costCurrency?: Currency; /** Set by a failover wrapper: the provider that actually took the message. */ providerCode?: string }
   | { messageId: string; ok: false; temporary: boolean; errorCode: string; providerError?: boolean };
 
 export type DeliveryState = 'sent' | 'delivered' | 'failed' | 'rejected' | 'expired';
@@ -51,6 +51,8 @@ export interface SmsProvider {
   parseDeliveryReport(raw: RawCallback): DeliveryUpdate[];
   parseInbound(raw: RawCallback): InboundSms[];
   getBalance(): Promise<ProviderBalance | null>;
+  /** For a wrapper over several providers: the member with this code (used for its callbacks). */
+  route?(code: string): SmsProvider | undefined;
 }
 
 // ---------------- Payments ----------------

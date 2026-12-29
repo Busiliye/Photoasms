@@ -1,16 +1,13 @@
 import path from 'node:path';
 import { loadEnv, type Env } from '@photoasms/config';
 import { prisma, type PrismaClient } from '@photoasms/db';
-import { AfricasTalkingProvider, AzamPayProvider, LocalStorageProvider, LogEmailProvider, MockPayment, MockProvider, S3StorageProvider, SmtpEmailProvider, type EmailProvider, type PaymentProvider, type SmsProvider, type StorageProvider } from '@photoasms/providers';
+import { AfricasTalkingProvider, FailoverSmsProvider, NextSmsProvider, AzamPayProvider, LocalStorageProvider, LogEmailProvider, MockPayment, MockProvider, S3StorageProvider, SmtpEmailProvider, type EmailProvider, type PaymentProvider, type SmsProvider, type StorageProvider } from '@photoasms/providers';
 import type { Ctx, JobName, JobOptions, JobQueue } from './context';
 
 /** Builds providers from environment variables: mocks by default, real adapters only when configured. */
 export function providersFromEnv(env: Env, hooks: { onDlr?: SmsProviderHook; onPayment?: SmsProviderHook } = {}) {
-  let sms: SmsProvider;
-  if (env.SMS_PROVIDER === 'africastalking') {
-    if (!env.AT_USERNAME || !env.AT_API_KEY) throw new Error('Set AT_USERNAME and AT_API_KEY to use Africa\'s Talking');
-    sms = new AfricasTalkingProvider({ username: env.AT_USERNAME, apiKey: env.AT_API_KEY, sandbox: env.AT_SANDBOX });
-  } else sms = new MockProvider({ dlrSink: hooks.onDlr, dlrDelayMs: 1500 });
+  let sms: SmsProvider = env.SMS_PROVIDER === 'mock' ? new MockProvider({ dlrSink: hooks.onDlr, dlrDelayMs: 1500 }) : smsProvider(env, env.SMS_PROVIDER);
+  if (env.SMS_BACKUP_PROVIDER !== 'none' && env.SMS_BACKUP_PROVIDER !== env.SMS_PROVIDER) sms = new FailoverSmsProvider(sms, smsProvider(env, env.SMS_BACKUP_PROVIDER));
   let payments: PaymentProvider;
   if (env.PAYMENT_PROVIDER === 'azampay') {
     if (!env.AZAMPAY_APP_NAME || !env.AZAMPAY_CLIENT_ID || !env.AZAMPAY_CLIENT_SECRET || !env.AZAMPAY_API_KEY) throw new Error('Set the AZAMPAY_* variables to use AzamPay');
@@ -23,6 +20,15 @@ export function providersFromEnv(env: Env, hooks: { onDlr?: SmsProviderHook; onP
     storage = new S3StorageProvider({ endpoint: env.S3_ENDPOINT, bucket: env.S3_BUCKET, accessKey: env.S3_ACCESS_KEY, secretKey: env.S3_SECRET_KEY });
   } else storage = new LocalStorageProvider(path.resolve(env.STORAGE_LOCAL_DIR), env.SESSION_SECRET, env.API_URL);
   return { sms, payments, email, storage };
+}
+
+function smsProvider(env: Env, code: 'africastalking' | 'nextsms'): SmsProvider {
+  if (code === 'africastalking') {
+    if (!env.AT_USERNAME || !env.AT_API_KEY) throw new Error('Set AT_USERNAME and AT_API_KEY to use Africa\'s Talking');
+    return new AfricasTalkingProvider({ username: env.AT_USERNAME, apiKey: env.AT_API_KEY, sandbox: env.AT_SANDBOX });
+  }
+  if (!env.NEXTSMS_API_TOKEN) throw new Error('Set NEXTSMS_API_TOKEN to use NextSMS');
+  return new NextSmsProvider({ apiToken: env.NEXTSMS_API_TOKEN, verifyToken: env.NEXTSMS_VERIFY_TOKEN, testMode: env.NEXTSMS_TEST_MODE });
 }
 
 type SmsProviderHook = (raw: import('@photoasms/providers').RawCallback) => Promise<void> | void;

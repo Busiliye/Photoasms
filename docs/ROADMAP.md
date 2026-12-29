@@ -7,7 +7,7 @@ Not built yet. The current design leaves room for each item, and the notes say w
 | Item | Why | Where it plugs in |
 |---|---|---|
 | **TRA fiscal receipts (EFD/VFD via EFDMS)** | Likely required for VAT-registered billing systems since GN 352J (2025). See COMPLIANCE.md item 10. | `FiscalReceiptProvider` interface and mock exist in `packages/providers`. Add a real adapter for an approved VFD supplier or EFDMS, call it from `documents.ts` when receipts and invoices are issued, and print the fiscal number and QR. |
-| **Run the Africa's Talking and AzamPay adapters against their sandboxes** | Both were written from public docs and tested offline only. | `packages/providers/src/sms/africastalking.ts`, `payments/azampay.ts`; staging config. |
+| **Run the NextSMS, Africa's Talking and AzamPay adapters against the real services** | All three were written from public docs and tested offline only. NextSMS: start with `NEXTSMS_TEST_MODE=true`, then one live SMS to your own phone. | `packages/providers/src/sms/nextsms.ts`, `sms/africastalking.ts`, `payments/azampay.ts`; staging config. |
 | **Payment status re-check before crediting** | Defence in depth against forged callbacks, on top of `CALLBACK_TOKEN` and the IP allowlist. | `PaymentProvider.checkStatus` for AzamPay, once its status API is confirmed. |
 | **CSP nonces instead of `'unsafe-inline'`** | Stronger XSS protection. | `apps/web/next.config.ts` plus Next.js middleware. |
 | **Pin resolved IP for webhook delivery** | Closes the DNS-rebinding gap in the SSRF check. | `packages/services/src/webhooks.ts`. |

@@ -43,8 +43,8 @@ async function main() {
     for (const [minSegments, v] of TZS[n]) await prisma.rate.upsert({ where: { network_currency_minSegments: { network: n, currency: 'TZS', minSegments } }, create: { network: n, currency: 'TZS', minSegments, retailMicros: BigInt(Math.round(Number(v) * 1e6)) }, update: {} });
     for (const [minSegments, v] of USD[n]) await prisma.rate.upsert({ where: { network_currency_minSegments: { network: n, currency: 'USD', minSegments } }, create: { network: n, currency: 'USD', minSegments, retailMicros: BigInt(Math.round(Number(v) * 1e6)) }, update: {} });
   }
-  for (const code of ['mock', 'africastalking']) {
-    const provider = await prisma.provider.upsert({ where: { code }, create: { code, name: code === 'mock' ? 'Mock provider (testing)' : "Africa's Talking", adapter: code, active: code === (env.SMS_PROVIDER ?? 'mock') }, update: {} });
+  for (const code of ['mock', 'africastalking', 'nextsms']) {
+    const provider = await prisma.provider.upsert({ where: { code }, create: { code, name: code === 'mock' ? 'Mock provider (testing)' : code === 'nextsms' ? 'NextSMS' : "Africa's Talking", adapter: code, active: code === (env.SMS_PROVIDER ?? 'mock') }, update: {} });
     for (const n of NETWORKS) {
       await prisma.route.upsert({ where: { network_providerId_currency: { network: n, providerId: provider.id, currency: 'TZS' } }, create: { network: n, providerId: provider.id, priority: 1, currency: 'TZS', costMicros: BigInt(Number(UPSTREAM_TZS) * 1e6) }, update: {} });
       await prisma.route.upsert({ where: { network_providerId_currency: { network: n, providerId: provider.id, currency: 'USD' } }, create: { network: n, providerId: provider.id, priority: 1, currency: 'USD', costMicros: BigInt(Math.round(Number(UPSTREAM_USD) * 1e6)) }, update: {} });

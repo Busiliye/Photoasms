@@ -39,7 +39,7 @@ export function createContext(opts: { env?: Env; db?: PrismaClient; queue: JobQu
     db: opts.db ?? prisma,
     ...providersFromEnv(env, opts.hooks),
     queue: opts.queue,
-    config: { appUrl: env.APP_URL, apiUrl: env.API_URL, encryptionKey: env.ENCRYPTION_KEY, sessionSecret: env.SESSION_SECRET, nodeEnv: env.NODE_ENV },
+    config: { appUrl: env.APP_URL, apiUrl: env.API_URL, encryptionKey: env.ENCRYPTION_KEY, sessionSecret: env.SESSION_SECRET, nodeEnv: env.NODE_ENV, showTestCodes: env.NODE_ENV !== 'production' || (env.SMS_PROVIDER === 'mock' && env.EMAIL_PROVIDER === 'log') },
   };
 }
 

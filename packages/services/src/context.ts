@@ -31,6 +31,8 @@ export interface ServiceConfig {
   encryptionKey: string;
   sessionSecret: string;
   nodeEnv: string;
+  /** Show one-time codes on screen (development, or a test server whose SMS and email go nowhere). */
+  showTestCodes?: boolean;
 }
 
 /** Everything a service needs. Built once per process (api, worker, web). */

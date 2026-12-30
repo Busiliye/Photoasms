@@ -44,6 +44,8 @@ export function parseIdentifier(raw: string): { kind: 'phone'; value: string } |
 }
 
 // ---------------- OTP ----------------
+const showCodes = (ctx: Ctx) => ctx.config.showTestCodes ?? ctx.config.nodeEnv !== 'production';
+
 export async function sendOtp(ctx: Ctx, target: string, purpose: string, locale = 'en'): Promise<{ sent: true; devCode?: string }> {
   const since = new Date(now(ctx).getTime() - 3600_000);
   const recent = await ctx.db.otpChallenge.count({ where: { target, purpose, createdAt: { gte: since } } });
@@ -55,7 +57,7 @@ export async function sendOtp(ctx: Ctx, target: string, purpose: string, locale 
   if (target.includes('@')) await sendBrandedEmail(ctx, target, 'otp', locale, { code, minutes: OTP_TTL_MINUTES });
   else await notifySms(ctx, target, text);
   // The code is returned only outside production so automated tests can complete sign-up.
-  return ctx.config.nodeEnv === 'production' ? { sent: true } : { sent: true, devCode: code };
+  return showCodes(ctx) ? { sent: true, devCode: code } : { sent: true };
 }
 
 export async function checkOtp(ctx: Ctx, target: string, purpose: string, code: string): Promise<void> {
@@ -283,7 +285,7 @@ export async function requestPasswordReset(ctx: Ctx, identifier: string) {
   await ctx.db.passwordReset.create({ data: { userId: user.id, tokenHash: sha256(token), expiresAt: new Date(now(ctx).getTime() + 3600_000) } });
   const link = `${ctx.config.appUrl}/reset?token=${token}`;
   await sendBrandedEmail(ctx, id.value, 'password_reset', user.locale, { link });
-  return ctx.config.nodeEnv === 'production' ? { sent: true as const } : { sent: true as const, devToken: token };
+  return showCodes(ctx) ? { sent: true as const, devToken: token } : { sent: true as const };
 }
 
 export async function resetPassword(ctx: Ctx, input: { identifier?: string; code?: string; token?: string; newPassword: string }) {

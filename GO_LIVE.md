@@ -6,6 +6,21 @@ Before you start, read [COMPLIANCE.md](COMPLIANCE.md). Licences and sender ID ap
 
 ---
 
+
+## Quick test server (mock SMS and payments)
+
+Use this before you have NextSMS and AzamPay keys. It runs the real system on your server and domain, but no SMS is sent and no money moves. One-time codes appear on screen, a yellow "Test server" bar shows on every page, and no demo accounts are created.
+
+1. DNS: create three **A records** pointing to the server's IP: `@`, `www` and `api`.
+2. Give the server read-only access to the private repository with a **deploy key**: on the server run `ssh-keygen -t ed25519 -N "" -f ~/.ssh/id_ed25519`, then add the contents of `~/.ssh/id_ed25519.pub` in GitHub under **repository → Settings → Deploy keys** (leave "write access" off).
+3. On the server: `git clone git@github.com:Busiliye/photoasms.git /opt/photoasms && bash /opt/photoasms/deploy/install.sh`
+   It installs Docker and a firewall, asks for your domain and email, creates every secret on the server, builds and starts everything, and prints the first admin password once.
+4. Update later with `cd /opt/photoasms && git pull && bash deploy/install.sh` (your `.env` and data are kept).
+
+When the real keys arrive, edit `/opt/photoasms/.env` as in steps (c) and (d) below, set `ALLOW_MOCK_PROVIDERS=false`, and run `docker compose up -d`.
+
+> Write `.env` values without comments on the same line. Docker Compose reads `KEY=   # note` as the value `# note`.
+
 ## (a) Buy a domain and a server
 
 1. Buy a domain, for example `photoasms.co.tz` from a `.tz` registrar accredited by TCRA, or a `.com`.

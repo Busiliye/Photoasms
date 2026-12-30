@@ -83,7 +83,9 @@ function loadRepoDotenv() {
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   if (cached && source === process.env) return cached;
   if (source === process.env) loadRepoDotenv();
-  const env = envSchema.parse(source);
+  // An empty value means "not set", so optional settings keep their defaults. Docker Compose reads `KEY=   # note`
+  // as the value "# note", so a value that is only a comment also counts as empty.
+  const env = envSchema.parse(Object.fromEntries(Object.entries(source).filter(([, v]) => v !== undefined && v.trim() !== '' && !v.trim().startsWith('#'))));
   if (env.APP_ENV) env.NODE_ENV = env.APP_ENV;
   if (env.NODE_ENV === 'production') {
     const problems: string[] = [];

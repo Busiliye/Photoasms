@@ -3,6 +3,13 @@
 All notable changes. Dates are in East Africa Time.
 
 
+## 2026-12-30 (first real Docker run)
+- Fixed the Docker image: it copied a file that does not exist, and the non-root runtime user could not run pnpm.
+- Settings: empty values, and values that are only a comment (as Docker Compose reads `KEY=   # note`), count as not set.
+- Test servers (production mode with mock SMS and log email) show one-time codes on screen and a "Test server" bar on every page.
+- `www.` redirects to the main domain.
+- `deploy/install.sh`: one-step test-server install (Docker, firewall, secrets made on the server, no demo accounts). Verified here: the full stack builds and runs behind Caddy with HTTPS, all services healthy, sign-up, admin 2FA login.
+
 ## 2026-12-29 (NextSMS)
 - NextSMS connector (send, delivery callbacks with verify token, report pull, balance, test mode). Very large NextSMS message ids are kept exact.
 - Optional backup SMS route (`SMS_BACKUP_PROVIDER`): messages the main provider cannot take because of its own temporary fault go through the backup in the same job; delivery reports are matched to the provider that took each message.

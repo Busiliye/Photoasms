@@ -5,7 +5,8 @@ coverage
 .env
 .env.*.local
 *.log
-storage/
+/storage/
+apps/*/storage/
 playwright-report
 test-results
 .turbo

@@ -86,8 +86,8 @@ if [ "$FIRST_RUN" = 1 ]; then
   echo "   Password:           $ADMIN_PASSWORD"
   echo
   echo "   Save this password in a password manager NOW. It is shown only once."
-  echo "   At first login you set up 2FA with an authenticator app, then"
-  echo "   change the password in Settings."
+  echo "   At first login you set up 2FA with an authenticator app"
+  echo "   (Google Authenticator or Microsoft Authenticator)."
 fi
 echo
 echo " Update later:  cd $REPO_DIR && git pull && bash deploy/install.sh"

@@ -47,12 +47,12 @@ export async function readSheet(data: Buffer, filename: string): Promise<Sheet> 
 }
 
 export function toCsv(rows: (string | number | null | undefined)[][]): string {
-  return Papa.unparse(rows.map((r) => r.map((c) => (c === null || c === undefined ? '' : String(c)).replace(/^([=+\-@])/, "'$1"))));
+  return Papa.unparse(rows.map((r) => r.map((c) => (c === null || c === undefined ? '' : String(c)).replace(/^([=+\-@\t\r])/, "'$1"))));
 }
 
 export async function toXlsx(sheetName: string, rows: (string | number | null | undefined)[][]): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet(sheetName);
-  for (const r of rows) ws.addRow(r.map((c) => (typeof c === 'string' ? c.replace(/^([=+\-@])/, "'$1") : c)));
+  for (const r of rows) ws.addRow(r.map((c) => (typeof c === 'string' ? c.replace(/^([=+\-@\t\r])/, "'$1") : c)));
   return Buffer.from(await wb.xlsx.writeBuffer());
 }

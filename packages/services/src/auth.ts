@@ -43,6 +43,12 @@ export function parseIdentifier(raw: string): { kind: 'phone'; value: string } |
   return { kind: 'phone', value: p.e164 };
 }
 
+/**
+ * An email that a phone-verified user has added but not confirmed is not proof of identity: it cannot be used to
+ * log in or reset a password, and it does not block the real owner of that address from signing up.
+ */
+const unconfirmedEmail = (id: { kind: string }, u: { emailVerifiedAt: Date | null; phoneVerifiedAt: Date | null }) => id.kind === 'email' && !u.emailVerifiedAt && !!u.phoneVerifiedAt;
+
 // ---------------- OTP ----------------
 const showCodes = (ctx: Ctx) => ctx.config.showTestCodes ?? ctx.config.nodeEnv !== 'production';
 
@@ -75,7 +81,12 @@ export async function checkOtp(ctx: Ctx, target: string, purpose: string, code: 
 export async function signUp(ctx: Ctx, input: { identifier: string; password: string; name?: string; locale?: string }) {
   const id = parseIdentifier(input.identifier);
   checkPasswordStrength(input.password);
-  const existing = await ctx.db.user.findFirst({ where: id.kind === 'phone' ? { phoneE164: id.value } : { email: id.value } });
+  let existing = await ctx.db.user.findFirst({ where: id.kind === 'phone' ? { phoneE164: id.value } : { email: id.value } });
+  if (existing && unconfirmedEmail(id, existing)) {
+    // Someone added this address to their profile without confirming it: release it to the person signing up.
+    await ctx.db.user.update({ where: { id: existing.id }, data: { email: null } });
+    existing = null;
+  }
   if (existing && (existing.phoneVerifiedAt || existing.emailVerifiedAt)) throw new AppError('already_registered', 'This number or email is already registered. Log in instead.', 409);
   const passwordHash = await hashPassword(input.password);
   const user = existing
@@ -138,7 +149,8 @@ export type LoginResult = { status: 'ok'; sessionId: string } | { status: 'mfa_r
 
 export async function login(ctx: Ctx, input: { identifier: string; password: string }, meta: { ip?: string; userAgent?: string } = {}): Promise<LoginResult> {
   const id = parseIdentifier(input.identifier);
-  const user = await ctx.db.user.findFirst({ where: id.kind === 'phone' ? { phoneE164: id.value } : { email: id.value }, include: { staff: true } });
+  const found = await ctx.db.user.findFirst({ where: id.kind === 'phone' ? { phoneE164: id.value } : { email: id.value }, include: { staff: true } });
+  const user = found && !unconfirmedEmail(id, found) ? found : null;
   const fail = new AppError('invalid_credentials', 'Wrong number/email or password', 401);
   if (!user) {
     await hashPassword(input.password); // keep timing similar
@@ -279,7 +291,7 @@ export async function disableTotp(ctx: Ctx, p: Principal, password: string) {
 export async function requestPasswordReset(ctx: Ctx, identifier: string) {
   const id = parseIdentifier(identifier);
   const user = await ctx.db.user.findFirst({ where: id.kind === 'phone' ? { phoneE164: id.value } : { email: id.value } });
-  if (!user) return { sent: true as const }; // do not reveal whether the account exists
+  if (!user || unconfirmedEmail(id, user)) return { sent: true as const }; // do not reveal whether the account exists
   if (id.kind === 'phone') return sendOtp(ctx, id.value, 'reset', user.locale);
   const token = randomToken(32);
   await ctx.db.passwordReset.create({ data: { userId: user.id, tokenHash: sha256(token), expiresAt: new Date(now(ctx).getTime() + 3600_000) } });

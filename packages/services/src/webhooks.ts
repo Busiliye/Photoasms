@@ -10,10 +10,22 @@ export const WEBHOOK_EVENTS = ['message.status', 'message.inbound', 'campaign.co
 const BACKOFF_SECONDS = [60, 300, 1800, 7200, 43200];
 const MAX_ATTEMPTS = BACKOFF_SECONDS.length + 1;
 
-function isPrivateIp(ip: string): boolean {
-  if (ip.includes(':')) return ip === '::1' || ip.startsWith('fc') || ip.startsWith('fd') || ip.startsWith('fe80') || ip === '::';
+export function isPrivateIp(raw: string): boolean {
+  let ip = raw.toLowerCase();
+  // IPv4 written inside IPv6 (::ffff:127.0.0.1 or ::ffff:7f00:1) is checked as IPv4.
+  const mapped = ip.match(/^::ffff:(?:0:)?(.+)$/);
+  if (mapped) {
+    const rest = mapped[1]!;
+    if (rest.includes('.')) ip = rest;
+    else {
+      const [hi = '0', lo = '0'] = rest.split(':');
+      const h = parseInt(hi, 16), l = parseInt(lo, 16);
+      ip = [h >> 8, h & 255, l >> 8, l & 255].join('.');
+    }
+  }
+  if (ip.includes(':')) return ip === '::1' || ip === '::' || /^(fc|fd|fe[89ab]|ff)/.test(ip) || ip.startsWith('64:ff9b:') || ip.startsWith('2001:db8');
   const [a, b] = ip.split('.').map(Number) as [number, number];
-  return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
+  return a === 10 || a === 127 || a === 0 || a >= 224 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 192 && b === 0) || (a === 198 && (b === 18 || b === 19)) || (a === 100 && b >= 64 && b <= 127);
 }
 
 /** Blocks webhooks to internal addresses (SSRF). Plain http is allowed outside production only. */

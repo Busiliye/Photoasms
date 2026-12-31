@@ -11,6 +11,18 @@ beforeEach(async () => {
 });
 
 describe('M1 accounts and access', () => {
+  it('an email added but not confirmed cannot be used to log in or reset, and does not block its real owner (security check)', async () => {
+    const squatter = await newCustomer(h);
+    await auth.requestEmailVerification(h.ctx, squatter.p, 'owner@example.co.tz'); // never confirmed
+    await expect(auth.login(h.ctx, { identifier: 'owner@example.co.tz', password: 'Passw0rd!x' })).rejects.toMatchObject({ code: 'invalid_credentials' });
+    expect(await auth.requestPasswordReset(h.ctx, 'owner@example.co.tz')).toEqual({ sent: true });
+    const s = await auth.signUp(h.ctx, { identifier: 'owner@example.co.tz', password: 'Realowner1' });
+    expect(s.target).toBe('owner@example.co.tz');
+    expect((await db.user.findUniqueOrThrow({ where: { id: squatter.p.userId! } })).email).toBeNull();
+    await auth.verifySignUp(h.ctx, { identifier: 'owner@example.co.tz', code: s.devCode! });
+    expect(await auth.login(h.ctx, { identifier: 'owner@example.co.tz', password: 'Realowner1' })).toMatchObject({ status: 'ok' });
+  });
+
   it('signs up with a +255 number in any format, verifies the OTP and grants a test credit', async () => {
     const s = await auth.signUp(h.ctx, { identifier: '0754 123 456', password: 'Passw0rd!x' });
     expect(s.target).toBe('+255754123456');

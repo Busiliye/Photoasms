@@ -55,13 +55,18 @@ async function main() {
 
   const email = process.env.SEED_ADMIN_EMAIL ?? (env.NODE_ENV === 'production' ? undefined : 'admin@photoasms.local');
   const password = process.env.SEED_ADMIN_PASSWORD ?? (env.NODE_ENV === 'production' ? undefined : 'ChangeMe2027');
-  if (!email || !password) throw new Error('Set SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD to create the first super admin');
-  await auth.createStaff(ctx, SYSTEM, { email, name: 'Super admin', role: 'super_admin', password });
-  console.info(`Super admin: ${email} (set up 2FA at first login)`);
+  const haveAdmin = (await prisma.platformStaff.count({ where: { role: 'super_admin' } })) > 0;
+  // Once a super admin exists in production, the first-run password is no longer needed and can be deleted from .env.
+  if (env.NODE_ENV === 'production' && haveAdmin && !password) console.info('Super admin already exists; SEED_ADMIN_PASSWORD not needed.');
+  else {
+    if (!email || !password) throw new Error('Set SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD to create the first super admin');
+    await auth.createStaff(ctx, SYSTEM, { email, name: 'Super admin', role: 'super_admin', password });
+    console.info(`Super admin: ${email} (set up 2FA at first login)`);
+  }
 
   const wantDemo = env.NODE_ENV !== 'production' && !process.argv.includes('--no-demo');
   if (process.argv.includes('--demo') && env.NODE_ENV === 'production') throw new Error('No demo data in production');
-  if (wantDemo) await seedDemo(password);
+  if (wantDemo) await seedDemo(password ?? 'ChangeMe2027');
   console.info('Seed complete. Prices and prefixes are placeholders: review them in the admin console.');
 }
 

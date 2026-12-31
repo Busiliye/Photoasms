@@ -11,7 +11,7 @@ export default defineConfig({
           environment: 'node',
           fileParallelism: false,
           pool: 'forks',
-          poolOptions: { forks: { singleFork: true } },
+          maxWorkers: 1,
           testTimeout: 30000,
           hookTimeout: 60000,
           env: { NODE_ENV: 'test', DATABASE_URL: 'postgres://photoasms:photoasms@localhost:5432/photoasms_test' },

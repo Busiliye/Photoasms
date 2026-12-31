@@ -4,6 +4,7 @@ All notable changes. Dates are in East Africa Time.
 
 
 ## 2026-12-31
+- Security review (docs/SECURITY_REVIEW_2026-12-31.md): patched vulnerable dependencies (0 known left), API rate limits per IP, unconfirmed emails can no longer log in or block sign-ups, stronger webhook address checks, first-run admin password removed from .env after setup, constant-time metrics token, safer exports. 3 new tests.
 - Backup payment provider (`PAYMENT_BACKUP_PROVIDER`): AzamPay main, ClickPesa backup. The backup is tried only when the main provider certainly never received the request (connection or login failure), so a customer is never charged twice. Each payment records the provider that took it; callbacks, status checks and refunds go to that provider. `connect-azampay.sh` makes saved ClickPesa keys the backup; `connect-clickpesa.sh backup` adds ClickPesa as backup. 7 new tests.
 - ClickPesa as a mobile-money provider (`PAYMENT_PROVIDER=clickpesa`): USSD push, status checks, and webhooks confirmed by asking ClickPesa for the real status and amount. Helper: `deploy/connect-clickpesa.sh`. Written from ClickPesa's public API reference and tested offline (6 tests); not yet run against the live service.
 - AzamPay calls now time out (sandbox checkout did not answer for 2 minutes in Willy's test).

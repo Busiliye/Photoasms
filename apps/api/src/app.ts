@@ -7,7 +7,7 @@ import swagger from '@fastify/swagger';
 import swaggerUi from '@fastify/swagger-ui';
 import type { Redis } from 'ioredis';
 import { createLogger, loadEnv, reportError, requestIdFrom } from '@photoasms/config';
-import { ops, type Ctx, type QueueInspector } from '@photoasms/services';
+import { ops, safeEqual, type Ctx, type QueueInspector } from '@photoasms/services';
 import { sendError } from './util';
 import { v1Routes } from './routes/v1';
 import { callbackRoutes } from './routes/callbacks';
@@ -54,7 +54,8 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     global: false,
     redis: opts.redis,
     nameSpace: 'photoasms-rl:',
-    keyGenerator: (req) => (req.headers.authorization?.slice(7, 30) ?? req.ip),
+    // By client IP. Keying on the Authorization header let anyone escape the limit by sending a different made-up key each time.
+    keyGenerator: (req) => req.ip,
     errorResponseBuilder: (_req, ctx) => ({ statusCode: 429, error: { code: 'rate_limited', message: `Too many requests. Retry in ${Math.ceil(ctx.ttl / 1000)}s.` } }),
   });
   await app.register(swagger, {
@@ -75,7 +76,8 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
       if (opts.redis) await opts.redis.ping();
       return { status: 'ok', service: 'api' };
     } catch (e) {
-      return reply.status(503).send({ status: 'error', error: (e as Error).message });
+      void reportError(log, e, { source: 'health' });
+      return reply.status(503).send({ status: 'error' }); // details go to the log, not to the public
     }
   });
 
@@ -84,7 +86,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     const env = loadEnv();
     const token = env.METRICS_TOKEN;
     const given = req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.slice(7) : undefined;
-    if (token ? given !== token : env.NODE_ENV === 'production') return reply.status(404).send({ error: { code: 'not_found', message: 'Route not found' } });
+    if (token ? !given || !safeEqual(given, token) : env.NODE_ENV === 'production') return reply.status(404).send({ error: { code: 'not_found', message: 'Route not found' } });
     const snap = await ops.healthSnapshot(opts.ctx, opts.inspector);
     return reply.type('text/plain; version=0.0.4').send(ops.metricsText(snap));
   });

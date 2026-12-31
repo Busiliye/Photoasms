@@ -56,6 +56,8 @@ else
   say "2-3/6 Keeping the existing .env and its secrets"
   DOMAIN="$(grep '^DOMAIN=' .env | cut -d= -f2)"
   FIRST_RUN=0
+  # The admin account exists after the first run, so its first password no longer needs to sit in .env.
+  if grep -q '^SEED_ADMIN_PASSWORD=.' .env; then sed -i 's/^SEED_ADMIN_PASSWORD=.*/SEED_ADMIN_PASSWORD=/' .env; echo "  Removed the first-run admin password from .env (the admin account keeps its own password)."; fi
 fi
 
 say "4/6 Checking DNS for $DOMAIN, www.$DOMAIN and api.$DOMAIN"

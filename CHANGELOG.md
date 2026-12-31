@@ -6,6 +6,7 @@ All notable changes. Dates are in East Africa Time.
 ## 2026-12-31
 - Docker: all app containers now share one storage folder (/app/storage). Before, each app resolved ./storage inside its own folder, so the worker could not read uploaded contact files and imports stayed "processing".
 - A contact import whose file cannot be read now shows as failed.
+- Send SMS: ticking a group after a first "Check cost" now counts it. React reset the form after each check, so the ticked group was not sent.
 
 ## 2026-12-30 (first real Docker run)
 - Fixed the Docker image: it copied a file that does not exist, and the non-root runtime user could not run pnpm.

@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { useActionState, useMemo, useState } from 'react';
+import { startTransition, useActionState, useMemo, useState, type FormEvent } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { calculateSegments } from '@photoasms/core';
 import { composeAction, type PreviewState } from './actions';
@@ -56,6 +56,14 @@ export function Composer({ senders, groups, templates, defaultLocale }: { sender
   const [addOptOut, setAddOptOut] = useState(true);
   const seg = useMemo(() => calculateSegments(body), [body]);
   const pv = state.preview;
+  // Submit through onSubmit instead of <form action>: React resets a form after an action runs, which left the
+  // controlled fields (such as the group checkboxes) showing one value while the form sent another.
+  const submit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const submitter = (e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
+    const fd = new FormData(e.currentTarget, submitter);
+    startTransition(() => action(fd));
+  };
 
   if (state.sent) {
     return (
@@ -67,7 +75,7 @@ export function Composer({ senders, groups, templates, defaultLocale }: { sender
   }
 
   return (
-    <form action={action} className="grid gap-4 lg:grid-cols-3">
+    <form onSubmit={submit} className="grid gap-4 lg:grid-cols-3">
       <div className="space-y-4 rounded-xl border border-line bg-white p-4 lg:col-span-2">
         <label className="block text-sm">
           <span className="mb-1 block font-medium">{L('Campaign name (optional)', 'Jina la kampeni (si lazima)')}</span>

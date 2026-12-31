@@ -43,6 +43,7 @@ export class AzamPayProvider implements PaymentProvider {
     const res = await this.fetchImpl(`${this.authBase}/AppRegistration/GenerateToken`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(20_000),
       body: JSON.stringify({ appName: this.opts.appName, clientId: this.opts.clientId, clientSecret: this.opts.clientSecret }),
     });
     if (!res.ok) throw new Error(`AzamPay token failed: HTTP ${res.status}`);
@@ -61,13 +62,20 @@ export class AzamPayProvider implements PaymentProvider {
       const res = await this.fetchImpl(`${this.checkoutBase}/azampay/mno/checkout`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, 'X-API-Key': this.opts.apiKey },
+        signal: AbortSignal.timeout(30_000),
         body: JSON.stringify({ accountNumber: req.msisdn.replace(/^\+/, ''), amount, currency: 'TZS', externalId: req.reference, provider: PROVIDER_NAMES[req.walletProvider ?? 'mpesa'] }),
       });
       const json = (await res.json().catch(() => ({}))) as { success?: boolean; transactionId?: string; message?: string };
-      if (!res.ok || json.success === false) return { ok: false, error: json.message ?? `HTTP_${res.status}` };
+      if (!res.ok || json.success === false) {
+        console.warn(`[azampay] checkout refused: HTTP ${res.status} ${json.message ?? ''}`);
+        return { ok: false, error: json.message ?? `HTTP_${res.status}` };
+      }
       return { ok: true, providerRef: json.transactionId };
     } catch (e) {
-      return { ok: false, error: (e as Error).message };
+      // A timeout or network failure must not leave the customer waiting forever.
+      const msg = (e as Error).name === 'TimeoutError' ? 'AzamPay did not answer in time' : (e as Error).message;
+      console.warn(`[azampay] checkout failed: ${msg}`);
+      return { ok: false, error: msg };
     }
   }
 

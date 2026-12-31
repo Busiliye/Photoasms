@@ -196,7 +196,14 @@ const REASONS: Record<string, string> = { empty: 'Empty', invalid_characters: 'I
 /** Worker job: normalise, de-duplicate, detect networks, write contacts, and build the import report. */
 export async function processImport(ctx: Ctx, job: { importId: string; key: string; filename: string; mapping: ImportMapping; groupId: string | null; consent: { source: string; purpose: string } }) {
   const imp = await ctx.db.contactImport.findUniqueOrThrow({ where: { id: job.importId } });
-  const sheet = await readSheet(await ctx.storage.get(job.key), job.filename);
+  let sheet: Awaited<ReturnType<typeof readSheet>>;
+  try {
+    sheet = await readSheet(await ctx.storage.get(job.key), job.filename);
+  } catch (e) {
+    // Without the file there is nothing to retry into: show the customer a failed import instead of endless "processing".
+    await ctx.db.contactImport.update({ where: { id: imp.id }, data: { status: 'failed' } });
+    throw e;
+  }
   const idx = (col?: string) => (col ? sheet.headers.indexOf(col) : -1);
   const iPhone = idx(job.mapping.phone);
   const iFirst = idx(job.mapping.firstName);

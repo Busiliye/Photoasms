@@ -3,6 +3,10 @@
 All notable changes. Dates are in East Africa Time.
 
 
+## 2026-12-31
+- Docker: all app containers now share one storage folder (/app/storage). Before, each app resolved ./storage inside its own folder, so the worker could not read uploaded contact files and imports stayed "processing".
+- A contact import whose file cannot be read now shows as failed.
+
 ## 2026-12-30 (first real Docker run)
 - Fixed the Docker image: it copied a file that does not exist, and the non-root runtime user could not run pnpm.
 - Settings: empty values, and values that are only a comment (as Docker Compose reads `KEY=   # note`), count as not set.

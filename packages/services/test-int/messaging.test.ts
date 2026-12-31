@@ -69,6 +69,14 @@ describe('M5 contacts', () => {
     expect(report.toString()).toContain('Not a mobile number');
     expect(report.toString().split('\n').length).toBe(1001);
   });
+
+  it('an import whose uploaded file cannot be read shows as failed instead of processing forever', async () => {
+    const c = await newCustomer(h);
+    const data = Buffer.from('phone\n0754123456\n');
+    const imp = await contacts.startImport(h.ctx, c.p, { filename: 'namba.csv', data, mapping: { phone: 'phone' }, consent: { source: 'test', purpose: 'test' } });
+    await expect(contacts.processImport(h.ctx, { importId: imp.id, key: 'imports/missing-file.csv', filename: 'namba.csv', mapping: { phone: 'phone' }, groupId: null, consent: { source: 'test', purpose: 'test' } })).rejects.toThrow();
+    expect((await contacts.getImport(h.ctx, c.p, imp.id)).status).toBe('failed');
+  });
 });
 
 describe('M6 compose and sending pipeline', () => {

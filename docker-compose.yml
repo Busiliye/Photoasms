@@ -23,6 +23,8 @@ services:
     environment: &dbenv
       DATABASE_URL: postgres://photoasms:${POSTGRES_PASSWORD:-photoasms}@postgres:5432/photoasms
       REDIS_URL: redis://redis:6379
+      # One shared folder for uploads and reports. pnpm starts each app in its own folder, so a relative path would differ per app.
+      STORAGE_LOCAL_DIR: /app/storage
     command: ["sh", "-c", "pnpm db:migrate && pnpm db:seed"]
     depends_on: { postgres: { condition: service_healthy } }
     restart: "no"

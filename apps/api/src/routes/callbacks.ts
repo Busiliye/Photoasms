@@ -44,8 +44,9 @@ export function callbackRoutes(app: FastifyInstance, ctx: Ctx, callbackToken?: s
     return { ok: true, processed: r.length };
   });
   app.post<{ Params: { provider: string } }>('/callbacks/payments/:provider', { schema: { hide: true }, config: { rateLimit: { max: 600, timeWindow: '1 minute' } } }, async (req) => {
-    guard(req, req.params.provider, ctx.payments.code);
-    const r = await payments.handlePaymentCallback(ctx, raw(req));
+    const code = ctx.payments.route?.(req.params.provider) ? req.params.provider : ctx.payments.code;
+    guard(req, req.params.provider, code);
+    const r = await payments.handlePaymentCallback(ctx, raw(req), code);
     return { ok: true, ...r };
   });
 }

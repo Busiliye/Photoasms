@@ -64,7 +64,12 @@ export interface PushRequest {
   walletProvider?: 'mpesa' | 'airtel' | 'mixx' | 'halopesa';
 }
 
-export type PushResult = { ok: true; providerRef?: string } | { ok: false; error: string };
+/**
+ * providerCode: which provider took the payment (set by the failover wrapper).
+ * notSent: the request certainly never reached the provider (for example the connection or login failed), so trying
+ * another provider cannot make the customer pay twice. Leave it unset whenever the request may have been delivered.
+ */
+export type PushResult = { ok: true; providerRef?: string; providerCode?: string } | { ok: false; error: string; notSent?: boolean };
 export type PaymentState = 'pending' | 'succeeded' | 'failed' | 'cancelled';
 
 export interface PaymentUpdate {
@@ -84,6 +89,8 @@ export interface PaymentProvider {
   /** May ask the provider to confirm the result before answering. */
   handleCallback(raw: RawCallback): PaymentUpdate | Promise<PaymentUpdate>;
   checkStatus(reference: string): Promise<PaymentState>;
+  /** For a wrapper around several providers: the provider with this code, to handle its callbacks and status checks. */
+  route?(code: string): PaymentProvider | undefined;
   refund?(reference: string, amountMicros: bigint): Promise<{ ok: boolean; error?: string }>;
 }
 

@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
 # Connect ClickPesa: asks for your application's Client ID and API key, saves them in .env and restarts the apps.
 # Both are typed at hidden prompts, so they never appear on screen or in the shell history.
+# Usage: bash deploy/connect-clickpesa.sh          ClickPesa becomes the main payment provider
+#        bash deploy/connect-clickpesa.sh backup   ClickPesa becomes the backup (the main provider stays as it is)
 set -euo pipefail
 cd "$(dirname "$0")/.."
+ROLE="${1:-main}"
+case "$ROLE" in main|backup) ;; *) echo "Usage: $0 [main|backup]"; exit 1 ;; esac
 [ -f .env ] || { echo "No .env here. Run deploy/install.sh first."; exit 1; }
 
 echo "Connecting ClickPesa. Copy each value from your ClickPesa dashboard (Developers / Applications)."
@@ -29,7 +33,7 @@ PY
 }
 set_env CLICKPESA_CLIENT_ID "$CID"
 set_env CLICKPESA_API_KEY "$KEY"
-set_env PAYMENT_PROVIDER clickpesa
+if [ "$ROLE" = backup ]; then set_env PAYMENT_BACKUP_PROVIDER clickpesa; else set_env PAYMENT_PROVIDER clickpesa; fi
 chmod 600 .env
 
 echo "Saved. Restarting the apps..."
@@ -37,7 +41,7 @@ docker compose up -d
 TOKEN=$(grep '^CALLBACK_TOKEN=' .env | cut -d= -f2- | tr -d "'")
 DOMAIN=$(grep '^API_DOMAIN=' .env | cut -d= -f2- | tr -d "'")
 echo
-echo "Done. Mobile-money top-ups now go through ClickPesa."
+if [ "$ROLE" = backup ]; then echo "Done. ClickPesa is the backup: it is used only if the main provider cannot be reached at all."; else echo "Done. Mobile-money top-ups now go through ClickPesa."; fi
 echo "In the ClickPesa dashboard, set the payment webhook / callback URL to:"
 echo "   https://${DOMAIN}/callbacks/payments/clickpesa?token=${TOKEN}"
 echo "To go back to simulated payments: set PAYMENT_PROVIDER=mock in .env and run: docker compose up -d"

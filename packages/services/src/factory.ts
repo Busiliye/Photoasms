@@ -1,21 +1,25 @@
 import path from 'node:path';
 import { loadEnv, type Env } from '@photoasms/config';
 import { prisma, type PrismaClient } from '@photoasms/db';
-import { AfricasTalkingProvider, FailoverSmsProvider, NextSmsProvider, AzamPayProvider, ClickPesaProvider, LocalStorageProvider, LogEmailProvider, MockPayment, MockProvider, S3StorageProvider, SmtpEmailProvider, type EmailProvider, type PaymentProvider, type SmsProvider, type StorageProvider } from '@photoasms/providers';
+import { AfricasTalkingProvider, FailoverSmsProvider, NextSmsProvider, AzamPayProvider, ClickPesaProvider, FailoverPaymentProvider, LocalStorageProvider, LogEmailProvider, MockPayment, MockProvider, S3StorageProvider, SmtpEmailProvider, type EmailProvider, type PaymentProvider, type SmsProvider, type StorageProvider } from '@photoasms/providers';
 import type { Ctx, JobName, JobOptions, JobQueue } from './context';
 
 /** Builds providers from environment variables: mocks by default, real adapters only when configured. */
+function paymentProvider(env: Env, code: 'azampay' | 'clickpesa'): PaymentProvider {
+  if (code === 'azampay') {
+    if (!env.AZAMPAY_APP_NAME || !env.AZAMPAY_CLIENT_ID || !env.AZAMPAY_CLIENT_SECRET || !env.AZAMPAY_API_KEY) throw new Error('Set the AZAMPAY_* variables to use AzamPay');
+    return new AzamPayProvider({ appName: env.AZAMPAY_APP_NAME, clientId: env.AZAMPAY_CLIENT_ID, clientSecret: env.AZAMPAY_CLIENT_SECRET, apiKey: env.AZAMPAY_API_KEY, sandbox: env.AZAMPAY_SANDBOX });
+  }
+  if (!env.CLICKPESA_CLIENT_ID || !env.CLICKPESA_API_KEY) throw new Error('Set CLICKPESA_CLIENT_ID and CLICKPESA_API_KEY to use ClickPesa');
+  return new ClickPesaProvider({ clientId: env.CLICKPESA_CLIENT_ID, apiKey: env.CLICKPESA_API_KEY });
+}
+
 export function providersFromEnv(env: Env, hooks: { onDlr?: SmsProviderHook; onPayment?: SmsProviderHook } = {}) {
   let sms: SmsProvider = env.SMS_PROVIDER === 'mock' ? new MockProvider({ dlrSink: hooks.onDlr, dlrDelayMs: 1500 }) : smsProvider(env, env.SMS_PROVIDER);
   if (env.SMS_BACKUP_PROVIDER !== 'none' && env.SMS_BACKUP_PROVIDER !== env.SMS_PROVIDER) sms = new FailoverSmsProvider(sms, smsProvider(env, env.SMS_BACKUP_PROVIDER));
-  let payments: PaymentProvider;
-  if (env.PAYMENT_PROVIDER === 'azampay') {
-    if (!env.AZAMPAY_APP_NAME || !env.AZAMPAY_CLIENT_ID || !env.AZAMPAY_CLIENT_SECRET || !env.AZAMPAY_API_KEY) throw new Error('Set the AZAMPAY_* variables to use AzamPay');
-    payments = new AzamPayProvider({ appName: env.AZAMPAY_APP_NAME, clientId: env.AZAMPAY_CLIENT_ID, clientSecret: env.AZAMPAY_CLIENT_SECRET, apiKey: env.AZAMPAY_API_KEY, sandbox: env.AZAMPAY_SANDBOX });
-  } else if (env.PAYMENT_PROVIDER === 'clickpesa') {
-    if (!env.CLICKPESA_CLIENT_ID || !env.CLICKPESA_API_KEY) throw new Error('Set CLICKPESA_CLIENT_ID and CLICKPESA_API_KEY to use ClickPesa');
-    payments = new ClickPesaProvider({ clientId: env.CLICKPESA_CLIENT_ID, apiKey: env.CLICKPESA_API_KEY });
-  } else payments = new MockPayment({ callbackSink: hooks.onPayment, delayMs: 2000 });
+  let payments: PaymentProvider = env.PAYMENT_PROVIDER === 'mock' ? new MockPayment({ callbackSink: hooks.onPayment, delayMs: 2000 }) : paymentProvider(env, env.PAYMENT_PROVIDER);
+  // The backup takes over only when the main provider certainly never received the request (see FailoverPaymentProvider).
+  if (env.PAYMENT_PROVIDER !== 'mock' && env.PAYMENT_BACKUP_PROVIDER !== 'none' && env.PAYMENT_BACKUP_PROVIDER !== env.PAYMENT_PROVIDER) payments = new FailoverPaymentProvider(payments, paymentProvider(env, env.PAYMENT_BACKUP_PROVIDER));
   const email: EmailProvider = env.EMAIL_PROVIDER === 'smtp' && env.SMTP_URL ? new SmtpEmailProvider(env.SMTP_URL, env.EMAIL_FROM) : new LogEmailProvider();
   let storage: StorageProvider;
   if (env.STORAGE_DRIVER === 's3') {

@@ -1,3 +1,4 @@
+import { failedBeforeSending } from './failover';
 import type { PaymentProvider, PaymentState, PaymentUpdate, PushRequest, PushResult, RawCallback } from '../types';
 
 /**
@@ -63,6 +64,12 @@ export class ClickPesaProvider implements PaymentProvider {
     if (req.currency !== 'TZS') return { ok: false, error: 'ClickPesa mobile money supports TZS only' };
     if (!/^[A-Za-z0-9]{1,20}$/.test(req.reference)) return { ok: false, error: 'Payment reference must be 1-20 letters or digits' };
     try {
+      await this.getToken();
+    } catch (e) {
+      console.warn(`[clickpesa] login failed: ${(e as Error).message}`);
+      return { ok: false, error: `ClickPesa login failed: ${(e as Error).message}`, notSent: true };
+    }
+    try {
       const res = await this.call('/payments/initiate-ussd-push-request', {
         method: 'POST',
         body: { amount: (req.amountMicros / 1_000_000n).toString(), currency: 'TZS', orderReference: req.reference, phoneNumber: req.msisdn.replace(/^\+/, '') },
@@ -76,7 +83,7 @@ export class ClickPesaProvider implements PaymentProvider {
     } catch (e) {
       const msg = (e as Error).name === 'TimeoutError' ? 'ClickPesa did not answer in time' : (e as Error).message;
       console.warn(`[clickpesa] push failed: ${msg}`);
-      return { ok: false, error: msg };
+      return { ok: false, error: msg, ...(failedBeforeSending(e) && { notSent: true }) };
     }
   }
 

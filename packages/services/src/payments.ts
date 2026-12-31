@@ -32,24 +32,30 @@ export async function startMobileTopUp(ctx: Ctx, p: Principal, input: { amount: 
     await ctx.db.payment.update({ where: { id: payment.id }, data: { status: 'failed', failureReason: r.error } });
     throw new AppError('payment_failed', `The payment could not start: ${r.error}`, 502);
   }
-  return ctx.db.payment.update({ where: { id: payment.id }, data: { providerRef: r.providerRef } });
+  return ctx.db.payment.update({ where: { id: payment.id }, data: { providerRef: r.providerRef, provider: r.providerCode ?? ctx.payments.code } });
 }
 
 /** Stores the raw callback first, then applies it once. Duplicates and replays move no money. */
-export async function handlePaymentCallback(ctx: Ctx, raw: RawCallback) {
+/** The provider that handles a payment or callback with this code (the backup's own adapter when it took the payment). */
+function providerFor(ctx: Ctx, code?: string) {
+  return (code && ctx.payments.route?.(code)) || ctx.payments;
+}
+
+export async function handlePaymentCallback(ctx: Ctx, raw: RawCallback, providerCode?: string) {
+  const provider = providerFor(ctx, providerCode);
   let update;
   try {
-    update = await ctx.payments.handleCallback(raw);
+    update = await provider.handleCallback(raw);
   } catch (e) {
-    await ctx.db.rawCallback.create({ data: { source: `payment:${ctx.payments.code}`, headers: raw.headers as Prisma.InputJsonValue, body: (raw.body ?? {}) as Prisma.InputJsonValue, error: (e as Error).message } });
+    await ctx.db.rawCallback.create({ data: { source: `payment:${provider.code}`, headers: raw.headers as Prisma.InputJsonValue, body: (raw.body ?? {}) as Prisma.InputJsonValue, error: (e as Error).message } });
     throw invalid('Malformed payment callback');
   }
-  const dedupeKey = `payment:${ctx.payments.code}:${update.eventId}`;
+  const dedupeKey = `payment:${provider.code}:${update.eventId}`;
   // Look first so an ordinary duplicate is not logged as a database error; the unique key still decides races.
   if (await ctx.db.rawCallback.findUnique({ where: { dedupeKey }, select: { id: true } })) return { duplicate: true };
   let rawRow;
   try {
-    rawRow = await ctx.db.rawCallback.create({ data: { source: `payment:${ctx.payments.code}`, headers: raw.headers as Prisma.InputJsonValue, body: (raw.body ?? {}) as Prisma.InputJsonValue, dedupeKey } });
+    rawRow = await ctx.db.rawCallback.create({ data: { source: `payment:${provider.code}`, headers: raw.headers as Prisma.InputJsonValue, body: (raw.body ?? {}) as Prisma.InputJsonValue, dedupeKey } });
   } catch (e) {
     if ((e as Prisma.PrismaClientKnownRequestError).code === 'P2002') return { duplicate: true };
     throw e;
@@ -145,7 +151,7 @@ export async function reconcilePayments(ctx: Ctx) {
   const out = { checked: 0, succeeded: 0, failed: 0, timedOut: 0 };
   for (const p of pending) {
     out.checked++;
-    const state = await ctx.payments.checkStatus(p.reference).catch(() => 'pending' as const);
+    const state = await providerFor(ctx, p.provider).checkStatus(p.reference).catch(() => 'pending' as const);
     if (state === 'succeeded') {
       await markPaymentSucceeded(ctx, p.id);
       out.succeeded++;
@@ -195,7 +201,8 @@ export async function refundTopUp(ctx: Ctx, staff: Principal, input: { paymentId
   const refunded = payment.refundedMicros + amountMicros;
   await ctx.db.payment.update({ where: { id: payment.id }, data: { refundedMicros: refunded, status: refunded === payment.amountMicros ? 'refunded' : 'succeeded' } });
   let providerResult: { ok: boolean; error?: string } = { ok: true };
-  if (payment.method === 'mobile_money' && ctx.payments.refund) providerResult = await ctx.payments.refund(payment.reference, amountMicros);
+  const refunder = providerFor(ctx, payment.provider);
+  if (payment.method === 'mobile_money' && refunder.refund) providerResult = await refunder.refund(payment.reference, amountMicros);
   await audit(ctx, { type: 'staff', userId: staff.userId, ip: staff.ip }, 'payment.refund', 'Payment', payment.id, { refundedMicros: payment.refundedMicros }, { refundedMicros: refunded, reason: input.reason, provider: providerResult }, payment.accountId);
   return { tx: r.tx, providerResult };
 }

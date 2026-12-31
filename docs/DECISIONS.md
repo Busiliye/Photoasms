@@ -40,3 +40,6 @@ Defaults from the master prompt (section 5). Change any of them here and in the 
 
 ## B18. ClickPesa for mobile-money top-ups (2026-12-31)
 Willy already has a verified ClickPesa merchant account, while AzamPay's sandbox checkout did not respond. PHOTOASMS now supports `PAYMENT_PROVIDER=clickpesa`. ClickPesa webhooks are not trusted on their own: the adapter reads the order reference and asks ClickPesa's status API for the real result and amount before crediting. AzamPay stays available as an option.
+
+## B19. AzamPay main, ClickPesa backup (2026-12-31)
+Willy's choice. The server could not reach ClickPesa's API (blocked on their side), while AzamPay is reachable. `PAYMENT_BACKUP_PROVIDER` adds a backup that is used only when the main provider certainly never got the request: a connection failure before sending, or a failed login. A timeout, an HTTP error or a refusal is not retried with the backup, because a PIN prompt may already be on the customer's phone and a second one could charge them twice. The provider that took each payment is stored on the payment, and its callbacks (`/callbacks/payments/<code>`), status checks and refunds go to that provider.

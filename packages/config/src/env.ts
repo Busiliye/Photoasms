@@ -30,6 +30,7 @@ export const envSchema = z.object({
   AT_API_KEY: z.string().optional(),
   AT_SANDBOX: bool,
   PAYMENT_PROVIDER: z.enum(['mock', 'azampay', 'clickpesa']).default('mock'),
+  PAYMENT_BACKUP_PROVIDER: z.enum(['none', 'azampay', 'clickpesa']).default('none'),
   CLICKPESA_CLIENT_ID: z.string().optional(),
   CLICKPESA_API_KEY: z.string().optional(),
   AZAMPAY_APP_NAME: z.string().optional(),

@@ -1,3 +1,4 @@
+import { failedBeforeSending } from './failover';
 import type { PaymentProvider, PaymentState, PaymentUpdate, PushRequest, PushResult, RawCallback } from '../types';
 
 /**
@@ -56,8 +57,15 @@ export class AzamPayProvider implements PaymentProvider {
 
   async initiatePush(req: PushRequest): Promise<PushResult> {
     if (req.currency !== 'TZS') return { ok: false, error: 'AzamPay mobile money supports TZS only' };
+    let token: string;
     try {
-      const token = await this.getToken();
+      token = await this.getToken();
+    } catch (e) {
+      // Without a login nothing was sent, so a backup provider may safely take over.
+      console.warn(`[azampay] login failed: ${(e as Error).message}`);
+      return { ok: false, error: `AzamPay login failed: ${(e as Error).message}`, notSent: true };
+    }
+    try {
       const amount = (req.amountMicros / 1_000_000n).toString();
       const res = await this.fetchImpl(`${this.checkoutBase}/azampay/mno/checkout`, {
         method: 'POST',
@@ -75,7 +83,7 @@ export class AzamPayProvider implements PaymentProvider {
       // A timeout or network failure must not leave the customer waiting forever.
       const msg = (e as Error).name === 'TimeoutError' ? 'AzamPay did not answer in time' : (e as Error).message;
       console.warn(`[azampay] checkout failed: ${msg}`);
-      return { ok: false, error: msg };
+      return { ok: false, error: msg, ...(failedBeforeSending(e) && { notSent: true }) };
     }
   }
 

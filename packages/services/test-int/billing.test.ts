@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { MockPayment } from '@photoasms/providers';
+import { FailoverPaymentProvider, MockPayment, type PaymentProvider } from '@photoasms/providers';
 import { auth, documents, ledger, payments, pricing, webhooks } from '../src';
 import { balance, db, makeHarness, newCustomer, resetDb, seedBasics, topUp, type Harness } from './harness';
 
@@ -16,6 +16,25 @@ async function staff(role: 'super_admin' | 'finance' | 'support') {
 }
 
 describe('M3/M4 wallet, ledger and payments', () => {
+  it('when the main payment provider cannot be reached, the backup takes the top-up and its callback credits the wallet once', async () => {
+    const unreachable: PaymentProvider = {
+      code: 'azampay',
+      initiatePush: async () => ({ ok: false, error: 'connect timeout', notSent: true }),
+      handleCallback: () => {
+        throw new Error('the main provider must not handle the backup callback');
+      },
+      checkStatus: async () => 'pending',
+    };
+    h.ctx.payments = new FailoverPaymentProvider(unreachable, h.pay);
+    const c = await newCustomer(h);
+    const before = await balance(c.account.id);
+    const pay = await payments.startMobileTopUp(h.ctx, c.p, { amount: '5000', msisdn: '0754 004 567' });
+    expect(pay.provider).toBe(h.pay.code); // recorded against the backup, so status checks and refunds go there
+    await new Promise((r) => setTimeout(r, 30));
+    for (const cb of h.payCallbacks.splice(0)) await payments.handlePaymentCallback(h.ctx, cb, h.pay.code);
+    expect((await balance(c.account.id)).available - before.available).toBe(5000n * 1_000_000n);
+  });
+
   it('mobile-money top-up credits from the callback only; a duplicate callback does not double-credit (test 1)', async () => {
     const c = await newCustomer(h);
     const before = await balance(c.account.id);

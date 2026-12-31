@@ -37,10 +37,15 @@ set_env AZAMPAY_CLIENT_SECRET "$SECRET"
 set_env AZAMPAY_API_KEY "$KEY"
 set_env AZAMPAY_SANDBOX "$SANDBOX"
 set_env PAYMENT_PROVIDER azampay
+# ClickPesa keys already saved? Then ClickPesa becomes the backup.
+BACKUP=none
+if grep -q "^CLICKPESA_API_KEY=..*" .env && grep -q "^CLICKPESA_CLIENT_ID=..*" .env; then BACKUP=clickpesa; fi
+set_env PAYMENT_BACKUP_PROVIDER "$BACKUP"
 chmod 600 .env
 
 echo "Saved. Restarting the apps..."
 docker compose up -d
 echo
 echo "Done. AzamPay ($MODE) is connected. Mobile-money top-ups now go through AzamPay."
+[ "$BACKUP" = clickpesa ] && echo "ClickPesa is the backup: it is used only if AzamPay cannot be reached at all."
 echo "To go back to simulated payments: set PAYMENT_PROVIDER=mock in .env and run: docker compose up -d"

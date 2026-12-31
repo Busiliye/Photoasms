@@ -19,6 +19,8 @@ Use this before you have NextSMS and AzamPay keys. It runs the real system on yo
 
 To connect ClickPesa (verified merchant account), run `bash deploy/connect-clickpesa.sh`: it asks for your application's Client ID and API key at hidden prompts, restarts the apps and prints the webhook URL to paste into the ClickPesa dashboard. To connect AzamPay instead, run `bash deploy/connect-azampay.sh sandbox` (or `live` once your KYC is approved). It asks for the keys at hidden prompts and restarts the apps.
 
+Main plus backup (current plan: AzamPay main, ClickPesa backup): run `bash deploy/connect-azampay.sh live` and, if ClickPesa is not saved yet, `bash deploy/connect-clickpesa.sh backup`. This sets `PAYMENT_PROVIDER=azampay` and `PAYMENT_BACKUP_PROVIDER=clickpesa`. The backup is used only when AzamPay cannot be reached at all (connection or login failure). After a timeout or a refusal there is no second attempt, because the customer may already have a PIN prompt and must never be charged twice. Add the ClickPesa webhook URL too, so payments taken by the backup are confirmed.
+
 When the real keys arrive, edit `/opt/photoasms/.env` as in steps (c) and (d) below, set `ALLOW_MOCK_PROVIDERS=false`, and run `docker compose up -d`.
 
 > Write `.env` values without comments on the same line. Docker Compose reads `KEY=   # note` as the value `# note`.

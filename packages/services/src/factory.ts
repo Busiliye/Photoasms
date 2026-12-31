@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { loadEnv, type Env } from '@photoasms/config';
 import { prisma, type PrismaClient } from '@photoasms/db';
-import { AfricasTalkingProvider, FailoverSmsProvider, NextSmsProvider, AzamPayProvider, LocalStorageProvider, LogEmailProvider, MockPayment, MockProvider, S3StorageProvider, SmtpEmailProvider, type EmailProvider, type PaymentProvider, type SmsProvider, type StorageProvider } from '@photoasms/providers';
+import { AfricasTalkingProvider, FailoverSmsProvider, NextSmsProvider, AzamPayProvider, ClickPesaProvider, LocalStorageProvider, LogEmailProvider, MockPayment, MockProvider, S3StorageProvider, SmtpEmailProvider, type EmailProvider, type PaymentProvider, type SmsProvider, type StorageProvider } from '@photoasms/providers';
 import type { Ctx, JobName, JobOptions, JobQueue } from './context';
 
 /** Builds providers from environment variables: mocks by default, real adapters only when configured. */
@@ -12,6 +12,9 @@ export function providersFromEnv(env: Env, hooks: { onDlr?: SmsProviderHook; onP
   if (env.PAYMENT_PROVIDER === 'azampay') {
     if (!env.AZAMPAY_APP_NAME || !env.AZAMPAY_CLIENT_ID || !env.AZAMPAY_CLIENT_SECRET || !env.AZAMPAY_API_KEY) throw new Error('Set the AZAMPAY_* variables to use AzamPay');
     payments = new AzamPayProvider({ appName: env.AZAMPAY_APP_NAME, clientId: env.AZAMPAY_CLIENT_ID, clientSecret: env.AZAMPAY_CLIENT_SECRET, apiKey: env.AZAMPAY_API_KEY, sandbox: env.AZAMPAY_SANDBOX });
+  } else if (env.PAYMENT_PROVIDER === 'clickpesa') {
+    if (!env.CLICKPESA_CLIENT_ID || !env.CLICKPESA_API_KEY) throw new Error('Set CLICKPESA_CLIENT_ID and CLICKPESA_API_KEY to use ClickPesa');
+    payments = new ClickPesaProvider({ clientId: env.CLICKPESA_CLIENT_ID, apiKey: env.CLICKPESA_API_KEY });
   } else payments = new MockPayment({ callbackSink: hooks.onPayment, delayMs: 2000 });
   const email: EmailProvider = env.EMAIL_PROVIDER === 'smtp' && env.SMTP_URL ? new SmtpEmailProvider(env.SMTP_URL, env.EMAIL_FROM) : new LogEmailProvider();
   let storage: StorageProvider;

@@ -39,7 +39,7 @@ export async function startMobileTopUp(ctx: Ctx, p: Principal, input: { amount: 
 export async function handlePaymentCallback(ctx: Ctx, raw: RawCallback) {
   let update;
   try {
-    update = ctx.payments.handleCallback(raw);
+    update = await ctx.payments.handleCallback(raw);
   } catch (e) {
     await ctx.db.rawCallback.create({ data: { source: `payment:${ctx.payments.code}`, headers: raw.headers as Prisma.InputJsonValue, body: (raw.body ?? {}) as Prisma.InputJsonValue, error: (e as Error).message } });
     throw invalid('Malformed payment callback');

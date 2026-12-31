@@ -36,3 +36,7 @@ Defaults from the master prompt (section 5). Change any of them here and in the 
 | B17 | NextSMS is the main SMS route and Africa's Talking an optional backup (`SMS_BACKUP_PROVIDER`). Only temporary, provider-side refusals move to the backup; refusals about the recipient do not. Each message records the provider that took it. | Willy chose NextSMS on 29 Dec 2026 for its lower published price at starting volumes; a backup keeps sending through an outage or an empty upstream balance. |
 | B16 | Loading states are spinners on submit buttons and navigation links, not page-level `loading.tsx` skeletons. | With Next.js 15, a `loading.tsx` boundary left pages blank after a server-action redirect (found by the browser tests). |
 
+
+
+## B18. ClickPesa for mobile-money top-ups (2026-12-31)
+Willy already has a verified ClickPesa merchant account, while AzamPay's sandbox checkout did not respond. PHOTOASMS now supports `PAYMENT_PROVIDER=clickpesa`. ClickPesa webhooks are not trusted on their own: the adapter reads the order reference and asks ClickPesa's status API for the real result and amount before crediting. AzamPay stays available as an option.

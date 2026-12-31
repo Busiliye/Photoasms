@@ -81,7 +81,8 @@ export interface PaymentUpdate {
 export interface PaymentProvider {
   readonly code: string;
   initiatePush(req: PushRequest): Promise<PushResult>;
-  handleCallback(raw: RawCallback): PaymentUpdate;
+  /** May ask the provider to confirm the result before answering. */
+  handleCallback(raw: RawCallback): PaymentUpdate | Promise<PaymentUpdate>;
   checkStatus(reference: string): Promise<PaymentState>;
   refund?(reference: string, amountMicros: bigint): Promise<{ ok: boolean; error?: string }>;
 }

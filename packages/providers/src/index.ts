@@ -5,6 +5,7 @@ export { NextSmsProvider, type NextSmsOptions, parseJsonKeepBigInts, mapNextSmsS
 export { FailoverSmsProvider } from './sms/failover';
 export { MockPayment, type MockPaymentOptions } from './payments/mock';
 export { AzamPayProvider, type AzamPayOptions } from './payments/azampay';
+export { ClickPesaProvider, mapClickPesaStatus } from './payments/clickpesa';
 export { LogEmailProvider, SmtpEmailProvider } from './email';
 export { LocalStorageProvider, S3StorageProvider } from './storage';
 export { MockFiscalReceipt } from './fiscal/mock';

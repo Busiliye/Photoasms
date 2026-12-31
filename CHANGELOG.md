@@ -4,6 +4,8 @@ All notable changes. Dates are in East Africa Time.
 
 
 ## 2026-12-31
+- ClickPesa as a mobile-money provider (`PAYMENT_PROVIDER=clickpesa`): USSD push, status checks, and webhooks confirmed by asking ClickPesa for the real status and amount. Helper: `deploy/connect-clickpesa.sh`. Written from ClickPesa's public API reference and tested offline (6 tests); not yet run against the live service.
+- AzamPay calls now time out (sandbox checkout did not answer for 2 minutes in Willy's test).
 - Docker: all app containers now share one storage folder (/app/storage). Before, each app resolved ./storage inside its own folder, so the worker could not read uploaded contact files and imports stayed "processing".
 - A contact import whose file cannot be read now shows as failed.
 - Send SMS: ticking a group after a first "Check cost" now counts it. React reset the form after each check, so the ticked group was not sent.

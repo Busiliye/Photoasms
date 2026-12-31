@@ -17,7 +17,7 @@ Use this before you have NextSMS and AzamPay keys. It runs the real system on yo
    It installs Docker and a firewall, asks for your domain and email, creates every secret on the server, builds and starts everything, and prints the first admin password once.
 4. Update later with `cd /opt/photoasms && git pull && bash deploy/install.sh` (your `.env` and data are kept).
 
-To connect AzamPay, run `bash deploy/connect-azampay.sh sandbox` (or `live` once your KYC is approved). It asks for the keys at hidden prompts and restarts the apps.
+To connect ClickPesa (verified merchant account), run `bash deploy/connect-clickpesa.sh`: it asks for your application's Client ID and API key at hidden prompts, restarts the apps and prints the webhook URL to paste into the ClickPesa dashboard. To connect AzamPay instead, run `bash deploy/connect-azampay.sh sandbox` (or `live` once your KYC is approved). It asks for the keys at hidden prompts and restarts the apps.
 
 When the real keys arrive, edit `/opt/photoasms/.env` as in steps (c) and (d) below, set `ALLOW_MOCK_PROVIDERS=false`, and run `docker compose up -d`.
 

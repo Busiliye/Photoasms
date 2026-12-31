@@ -23,12 +23,12 @@ When the real keys arrive, edit `/opt/photoasms/.env` as in steps (c) and (d) be
 
 ## (a) Buy a domain and a server
 
-1. Buy a domain, for example `photoasms.co.tz` from a `.tz` registrar accredited by TCRA, or a `.com`.
+1. Buy a domain, for example `photoasms.com` from a `.tz` registrar accredited by TCRA, or a `.com`.
 2. Rent a VPS (virtual server) with **Ubuntu 24.04, 2 vCPU, 4 GB RAM and 80 GB SSD** or more. Choose a provider with a data centre close to Tanzania if you can (see the data-residency question in COMPLIANCE.md).
 3. In your domain's DNS settings, add two **A records** pointing to the server's IP address:
-   - `photoasms.co.tz` (the web app)
-   - `api.photoasms.co.tz` (the API and provider callbacks)
-4. **Check:** `ping api.photoasms.co.tz` from your computer shows the server's IP.
+   - `photoasms.com` (the web app)
+   - `api.photoasms.com` (the API and provider callbacks)
+4. **Check:** `ping api.photoasms.com` from your computer shows the server's IP.
 
 ## (b) Install Docker (developer)
 
@@ -69,20 +69,20 @@ When the real keys arrive, edit `/opt/photoasms/.env` as in steps (c) and (d) be
 
 1. In `.env`, confirm `SMS_PROVIDER=nextsms`, `NEXTSMS_TEST_MODE=false`, `SMS_BACKUP_PROVIDER=africastalking` (or `none`), `AT_SANDBOX=false`, `PAYMENT_PROVIDER=azampay`, `AZAMPAY_SANDBOX=false` and `ALLOW_MOCK_PROVIDERS=false`.
 2. Start everything: `docker compose up -d --build`. The first start applies the database migrations and creates the super admin. No demo data is created in production.
-3. In the **NextSMS dashboard → Customization → Webhooks**, set the Delivery Callback URL to `https://api.photoasms.co.tz/callbacks/sms/nextsms/dlr?token=<CALLBACK_TOKEN>` and the Verify Token to your `NEXTSMS_VERIFY_TOKEN`. NextSMS does not resend a missed callback, so PHOTOASMS also asks NextSMS for the report of any message still waiting before it would expire.
+3. In the **NextSMS dashboard → Customization → Webhooks**, set the Delivery Callback URL to `https://api.photoasms.com/callbacks/sms/nextsms/dlr?token=<CALLBACK_TOKEN>` and the Verify Token to your `NEXTSMS_VERIFY_TOKEN`. NextSMS does not resend a missed callback, so PHOTOASMS also asks NextSMS for the report of any message still waiting before it would expire.
    If you use Africa's Talking as the backup, in the **Africa's Talking dashboard → SMS → SMS Callback URLs**, set:
-   - Delivery reports: `https://api.photoasms.co.tz/callbacks/sms/africastalking/dlr?token=<CALLBACK_TOKEN>`
-   - Incoming messages (after step h): `https://api.photoasms.co.tz/callbacks/sms/africastalking/inbound?token=<CALLBACK_TOKEN>`
-4. In the **AzamPay merchant portal**, set the callback URL to `https://api.photoasms.co.tz/callbacks/payments/azampay?token=<CALLBACK_TOKEN>`.
+   - Delivery reports: `https://api.photoasms.com/callbacks/sms/africastalking/dlr?token=<CALLBACK_TOKEN>`
+   - Incoming messages (after step h): `https://api.photoasms.com/callbacks/sms/africastalking/inbound?token=<CALLBACK_TOKEN>`
+4. In the **AzamPay merchant portal**, set the callback URL to `https://api.photoasms.com/callbacks/payments/azampay?token=<CALLBACK_TOKEN>`.
 5. Optional but recommended **(developer)**: allow callbacks only from the providers' IP addresses. Ask each provider for their published callback IPs, then uncomment and fill the `@callbacks` block in the `Caddyfile` and run `docker compose restart caddy`.
 6. Top up your **NextSMS account** (your upstream SMS balance), and keep some credit on the backup account. PHOTOASMS sells from these balances. If NextSMS is down or out of credit, messages go through the backup automatically.
-7. **Check:** `curl https://api.photoasms.co.tz/health` returns `{"status":"ok"}`, and https://photoasms.co.tz opens with a padlock.
+7. **Check:** `curl https://api.photoasms.com/health` returns `{"status":"ok"}`, and https://photoasms.com opens with a padlock.
 
 > The NextSMS, Africa's Talking and AzamPay adapters were written from their public documentation and tested offline. They have **not yet been run against the real services**. Do step (i) carefully, with small amounts first.
 
 ## (e) Set prices and check the network prefixes
 
-1. Log in at `https://photoasms.co.tz/login` with `SEED_ADMIN_EMAIL`. You are asked to set up 2FA with an authenticator app, such as Google Authenticator or Microsoft Authenticator.
+1. Log in at `https://photoasms.com/login` with `SEED_ADMIN_EMAIL`. You are asked to set up 2FA with an authenticator app, such as Google Authenticator or Microsoft Authenticator.
 2. **Admin → Pricing & routes**:
    - Set your selling price per SMS for each network, in TZS and USD, including volume tiers.
    - Set the upstream cost from your NextSMS price list (and the backup's), so margins are correct.
@@ -129,9 +129,9 @@ Replies to an alphanumeric sender ID (like `PHOTOASMS`) usually cannot be receiv
 ## (j) Monitoring
 
 1. **Admin → System health** shows the database, queues, failed jobs, provider health and balance, stuck messages and ledger drift. Look at it every day for the first weeks. Ledger drift must always be "None".
-2. Uptime: use a free uptime monitor (for example UptimeRobot) on `https://photoasms.co.tz/api/health` and `https://api.photoasms.co.tz/health`, with alerts to your phone.
+2. Uptime: use a free uptime monitor (for example UptimeRobot) on `https://photoasms.com/api/health` and `https://api.photoasms.com/health`, with alerts to your phone.
 3. Errors: set `ERROR_TRACKING_DSN` to an HTTPS endpoint that receives error reports as JSON. This can be your error tracker's ingest URL or an incident webhook.
-4. Metrics (optional): scrape `https://api.photoasms.co.tz/metrics` with `Authorization: Bearer <METRICS_TOKEN>` from Prometheus or Grafana Cloud.
+4. Metrics (optional): scrape `https://api.photoasms.com/metrics` with `Authorization: Bearer <METRICS_TOKEN>` from Prometheus or Grafana Cloud.
 5. The worker checks your Africa's Talking balance every 30 minutes and emails super admins and finance when it is low. Set the threshold in **Admin → Settings**.
 6. Logs: `docker compose logs -f api worker web`. Each line is JSON with a request ID.
 

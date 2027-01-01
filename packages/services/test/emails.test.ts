@@ -10,6 +10,7 @@ const samples: { [K in EmailKind]: EmailData[K] } = {
   sender_id_decision: { name: 'DUKA', network: 'VODACOM', approved: false, reason: 'Missing letter' },
   campaign_finished: { campaign: 'Promo', delivered: 98, failed: 2, cost: 'TZS 2,500', id: 'c1' },
   invoice_ready: { number: 'PA-2026-00001', period: '2026-11', total: 'TZS 11,800' },
+  automation_failed: { name: 'Ada', lowBalance: true },
 };
 
 describe('branded email templates (section 3)', () => {

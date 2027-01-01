@@ -1,4 +1,4 @@
-import { normalizeTzPhone, detectNetwork, type NetworkCode } from '@photoasms/core';
+import { normalizeTzPhone, detectNetwork, formatBirthday, isValidBirthday, parseBirthday, type Birthday, type NetworkCode } from '@photoasms/core';
 import type { Prisma } from '@photoasms/db';
 import { now, type Ctx } from './context';
 import { actorOf, requireRole, requireWrite, tenant, type Principal } from './access';
@@ -32,9 +32,28 @@ export interface ContactInput {
   phone: string;
   firstName?: string | null;
   lastName?: string | null;
+  /** Day and month; null clears it. The year is never stored. */
+  birthday?: Birthday | null;
   fields?: Record<string, string>;
   groupIds?: string[];
   consent?: { source: string; purpose: string; evidence?: string };
+}
+
+function birthdayData(b: Birthday | null | undefined) {
+  if (b === undefined) return {};
+  if (b === null) return { birthMonth: null, birthDay: null };
+  if (!isValidBirthday(b)) throw invalid('Enter the birthday as day/month, for example 25/12', { field: 'birthday' });
+  return { birthMonth: b.month, birthDay: b.day };
+}
+
+/** Sets or clears the birthday of a contact that is already saved, found by phone number. */
+export async function setBirthday(ctx: Ctx, p: Principal, phone: string, birthday: Birthday | null) {
+  const accountId = requireRole(p, WRITE_ROLES);
+  requireWrite(p);
+  const n = normalizeTzPhone(phone);
+  if (!n.ok) throw invalid('Invalid phone number', { field: 'phone', reason: n.reason });
+  const r = await ctx.db.contact.updateMany({ where: { accountId, phoneE164: n.e164 }, data: birthdayData(birthday) });
+  if (!r.count) throw notFound('Contact');
 }
 
 async function checkGroups(ctx: Ctx, accountId: string, groupIds: string[] = []) {
@@ -59,6 +78,7 @@ export async function createContact(ctx: Ctx, p: Principal, input: ContactInput)
       network,
       firstName: input.firstName?.trim() || null,
       lastName: input.lastName?.trim() || null,
+      ...birthdayData(input.birthday),
       fields: input.fields ?? {},
       groups: input.groupIds?.length ? { create: input.groupIds.map((groupId) => ({ groupId })) } : undefined,
       consents: { create: [{ source: input.consent?.source ?? 'manual', purpose: input.consent?.purpose ?? 'messages from this sender', evidence: input.consent?.evidence }] },
@@ -72,7 +92,7 @@ export async function updateContact(ctx: Ctx, p: Principal, id: string, input: P
   const c = await ctx.db.contact.findFirst({ where: { id, accountId } });
   if (!c) throw notFound('Contact');
   await checkGroups(ctx, accountId, input.groupIds);
-  const data: Prisma.ContactUpdateInput = { firstName: input.firstName ?? undefined, lastName: input.lastName ?? undefined, fields: input.fields ?? undefined };
+  const data: Prisma.ContactUpdateInput = { firstName: input.firstName ?? undefined, lastName: input.lastName ?? undefined, fields: input.fields ?? undefined, ...birthdayData(input.birthday) };
   if (input.optedOut === true && !c.optedOutAt) data.optedOutAt = now(ctx);
   if (input.optedOut === false) data.optedOutAt = null;
   const updated = await ctx.db.$transaction(async (tx) => {
@@ -161,6 +181,7 @@ export interface ImportMapping {
   phone: string;
   firstName?: string;
   lastName?: string;
+  birthday?: string;
   /** spreadsheet column → custom field key */
   custom?: Record<string, string>;
 }
@@ -172,7 +193,7 @@ export async function previewImport(data: Buffer, filename: string) {
     headers: sheet.headers,
     sample: sheet.rows.slice(0, 5),
     totalRows: sheet.rows.length,
-    suggested: { phone: guess(/phone|simu|namba|mobile|msisdn|number/i) ?? sheet.headers[0], firstName: guess(/first|jina(?!.*mwisho)|name/i), lastName: guess(/last|surname|mwisho/i) },
+    suggested: { phone: guess(/phone|simu|namba|mobile|msisdn|number/i) ?? sheet.headers[0], firstName: guess(/first|jina(?!.*mwisho)|name/i), lastName: guess(/last|surname|mwisho/i), birthday: guess(/birth|dob|kuzaliwa/i) },
   };
 }
 
@@ -208,13 +229,14 @@ export async function processImport(ctx: Ctx, job: { importId: string; key: stri
   const iPhone = idx(job.mapping.phone);
   const iFirst = idx(job.mapping.firstName);
   const iLast = idx(job.mapping.lastName);
+  const iBirth = idx(job.mapping.birthday);
   const custom = Object.entries(job.mapping.custom ?? {}).map(([col, key]) => [idx(col), key] as const).filter(([i]) => i >= 0);
   const rules = await loadPrefixes(ctx);
   const report: (string | number)[][] = [['row', 'input', 'result', 'phone_e164', 'network', 'reason']];
   const seen = new Set<string>();
   const split: Record<string, number> = {};
   let valid = 0, invalidN = 0, dup = 0;
-  const batch: { phoneE164: string; network: NetworkCode | null; firstName: string | null; lastName: string | null; fields: Record<string, string> }[] = [];
+  const batch: { phoneE164: string; network: NetworkCode | null; firstName: string | null; lastName: string | null; birthMonth: number | null; birthDay: number | null; fields: Record<string, string> }[] = [];
   const flush = async () => {
     if (!batch.length) return;
     const existing = await ctx.db.contact.findMany({ where: { accountId: imp.accountId, phoneE164: { in: batch.map((b) => b.phoneE164) } }, select: { id: true, phoneE164: true } });
@@ -222,7 +244,7 @@ export async function processImport(ctx: Ctx, job: { importId: string; key: stri
     const fresh = batch.filter((b) => !known.has(b.phoneE164));
     if (fresh.length) await ctx.db.contact.createMany({ data: fresh.map((b) => ({ accountId: imp.accountId, ...b })), skipDuplicates: true });
     for (const b of batch.filter((x) => known.has(x.phoneE164))) {
-      await ctx.db.contact.update({ where: { id: known.get(b.phoneE164)! }, data: { firstName: b.firstName ?? undefined, lastName: b.lastName ?? undefined, network: b.network } });
+      await ctx.db.contact.update({ where: { id: known.get(b.phoneE164)! }, data: { firstName: b.firstName ?? undefined, lastName: b.lastName ?? undefined, birthMonth: b.birthMonth ?? undefined, birthDay: b.birthDay ?? undefined, network: b.network } });
     }
     const all = await ctx.db.contact.findMany({ where: { accountId: imp.accountId, phoneE164: { in: batch.map((b) => b.phoneE164) } }, select: { id: true } });
     await ctx.db.consent.createMany({ data: all.map((c) => ({ contactId: c.id, source: job.consent.source || 'import', purpose: job.consent.purpose, evidence: `import ${imp.id}` })) });
@@ -248,10 +270,12 @@ export async function processImport(ctx: Ctx, job: { importId: string; key: stri
     const network = detectNetwork(n.e164, rules);
     split[network ?? 'UNKNOWN'] = (split[network ?? 'UNKNOWN'] ?? 0) + 1;
     valid++;
-    report.push([r + 2, raw, 'valid', n.e164, network ?? 'UNKNOWN', '']);
+    const birthText = iBirth >= 0 ? (row[iBirth] ?? '').trim() : '';
+    const birthday = birthText ? parseBirthday(birthText) : null;
+    report.push([r + 2, raw, 'valid', n.e164, network ?? 'UNKNOWN', birthText && !birthday ? 'Contact saved, but the birthday was not understood (use day/month, e.g. 25/12)' : '']);
     const fields: Record<string, string> = {};
     for (const [i, key] of custom) if (row[i]) fields[key] = row[i]!;
-    batch.push({ phoneE164: n.e164, network, firstName: iFirst >= 0 ? row[iFirst]?.trim() || null : null, lastName: iLast >= 0 ? row[iLast]?.trim() || null : null, fields });
+    batch.push({ phoneE164: n.e164, network, firstName: iFirst >= 0 ? row[iFirst]?.trim() || null : null, lastName: iLast >= 0 ? row[iLast]?.trim() || null : null, birthMonth: birthday?.month ?? null, birthDay: birthday?.day ?? null, fields });
     if (batch.length >= 1000) await flush();
   }
   await flush();
@@ -270,10 +294,10 @@ export async function exportContacts(ctx: Ctx, p: Principal, q: { groupId?: stri
   const accountId = requireRole(p, WRITE_ROLES);
   const fields = await ctx.db.customField.findMany({ where: { accountId } });
   const rows = await ctx.db.contact.findMany({ where: { accountId, ...(q.groupId ? { groups: { some: { groupId: q.groupId } } } : {}) }, orderBy: { createdAt: 'asc' } });
-  const out: (string | null)[][] = [['phone', 'network', 'first_name', 'last_name', 'opted_out', ...fields.map((f) => f.key)]];
+  const out: (string | null)[][] = [['phone', 'network', 'first_name', 'last_name', 'birthday', 'opted_out', ...fields.map((f) => f.key)]];
   for (const c of rows) {
     const f = (c.fields ?? {}) as Record<string, string>;
-    out.push([c.phoneE164, c.network, c.firstName, c.lastName, c.optedOutAt ? 'yes' : 'no', ...fields.map((x) => f[x.key] ?? '')]);
+    out.push([c.phoneE164, c.network, c.firstName, c.lastName, formatBirthday(c), c.optedOutAt ? 'yes' : 'no', ...fields.map((x) => f[x.key] ?? '')]);
   }
   return toCsv(out);
 }

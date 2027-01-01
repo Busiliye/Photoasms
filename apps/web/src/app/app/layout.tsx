@@ -21,6 +21,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     { href: '/app', label: t('dashboard'), icon: 'home' },
     { href: '/app/send', label: t('send'), icon: 'send' },
     { href: '/app/campaigns', label: t('campaigns'), icon: 'campaigns' },
+    { href: '/app/automations', label: t('automations'), icon: 'automations' },
     { href: '/app/messages', label: t('messages'), icon: 'messages' },
     { href: '/app/contacts', label: t('contacts'), icon: 'contacts' },
     { href: '/app/sender-ids', label: t('senderIds'), icon: 'senders' },

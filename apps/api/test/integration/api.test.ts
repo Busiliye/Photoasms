@@ -70,6 +70,71 @@ describe('Developer API v1 (test 8 and test 10)', () => {
     expect(price.json().data).toHaveLength(5);
   });
 
+  it('test keys go through the whole flow for free and never reach phones, contacts or the wallet', async () => {
+    const c = await newCustomer(h, { topUp: '5000', old: true });
+    const { key } = await apiKeys.createApiKey(h.ctx, c.p, { name: 'Test', scopes: [], testMode: true });
+    h.sms.sent.length = 0; // drop the sign-up code
+    expect(key).toMatch(/^pa_test_/);
+    const auth = { authorization: `Bearer ${key}` };
+    const post = (url: string, payload: object, extra = {}) => app.inject({ method: 'POST', url, headers: { ...auth, ...extra }, payload });
+    const one = await post('/v1/messages', { to: '0754 111 222', body: 'Habari' }, { 'idempotency-key': 'a' });
+    expect(one.statusCode).toBe(201);
+    expect(one.json()).toMatchObject({ to: '+255754111222', network: 'VODACOM', status: 'delivered', test: true, price: { amount: '0' } });
+    expect((await post('/v1/messages', { to: '0754 111 222', body: 'Habari' }, { 'idempotency-key': 'a' })).json().id).toBe(one.json().id);
+    expect((await post('/v1/messages', { to: '0754110000', body: 'x' })).json()).toMatchObject({ status: 'failed', error_code: 'ABSENT_SUBSCRIBER' });
+    expect((await post('/v1/messages', { to: '0754119999', body: 'x' })).json()).toMatchObject({ status: 'rejected' });
+    expect((await app.inject({ method: 'GET', url: `/v1/messages/${one.json().id}`, headers: auth })).json()).toMatchObject({ test: true });
+    const bulk = await post('/v1/messages/bulk', { to: ['0754111223', '0754111223', 'bad'], body: 'x' });
+    expect(bulk.json()).toMatchObject({ recipients: 1, duplicates: 1, test: true });
+    expect((await app.inject({ method: 'GET', url: `/v1/campaigns/${bulk.json().campaign_id}`, headers: auth })).json()).toMatchObject({ recipients: 1, status: 'completed' });
+    expect((await app.inject({ method: 'GET', url: '/v1/messages', headers: auth })).json().data).toHaveLength(4);
+
+    const sent = (await post('/v1/otp', { to: '0754111222' })).json();
+    expect(sent).toMatchObject({ test: true, test_code: expect.stringMatching(/^\d{6}$/) });
+    expect((await post('/v1/otp/verify', { id: sent.id, code: sent.test_code })).json()).toMatchObject({ verified: true, reason: null });
+
+    expect((await app.inject({ method: 'GET', url: '/v1/balance', headers: auth })).json()).toMatchObject({ test: true, available: { amount: '1000' } });
+    for (const [method, url] of [['GET', '/v1/contacts'], ['POST', '/v1/contacts'], ['GET', '/v1/groups'], ['GET', '/v1/sender-ids']] as const) {
+      const r = await app.inject({ method, url, headers: auth, ...(method === 'POST' ? { payload: { phone: '0754111222' } } : {}) });
+      expect(r.statusCode, url).toBe(403);
+    }
+    await h.drain();
+    expect(h.sms.sent).toHaveLength(0);
+    expect(await db.message.count({ where: { accountId: c.account.id } })).toBe(0);
+    // A live key does not see sandbox data, and the two kinds of code cannot be mixed.
+    const live = { authorization: `Bearer ${await keyFor(c.p)}` };
+    expect((await app.inject({ method: 'GET', url: `/v1/messages/${one.json().id}`, headers: live })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'POST', url: '/v1/otp/verify', headers: live, payload: { id: sent.id, code: sent.test_code } })).statusCode).toBe(404);
+  });
+
+  it('live verification codes: sent by SMS, never returned by the API, scope and input checked', async () => {
+    const c = await newCustomer(h, { topUp: '5000', old: true });
+    const auth = { authorization: `Bearer ${await keyFor(c.p)}` };
+    const r = await app.inject({ method: 'POST', url: '/v1/otp', headers: auth, payload: { to: '0754111222', locale: 'sw' } });
+    expect(r.statusCode).toBe(201);
+    await h.drain();
+    const code = h.sms.sent.at(-1)!.body.match(/\d{6}/)![0];
+    expect(h.sms.sent.at(-1)!.body).toContain('Namba yako ya uthibitisho');
+    expect(r.body).not.toContain(code);
+    expect((await app.inject({ method: 'GET', url: `/v1/messages/${r.json().message_id}`, headers: auth })).body).not.toContain(code);
+    expect((await app.inject({ method: 'POST', url: '/v1/otp', headers: auth, payload: { to: '0754111222' } })).statusCode).toBe(429);
+    expect((await app.inject({ method: 'POST', url: '/v1/otp/verify', headers: auth, payload: { id: r.json().id, code: 'abc' } })).statusCode).toBe(422);
+    expect((await app.inject({ method: 'POST', url: '/v1/otp/verify', headers: auth, payload: { id: r.json().id, code } })).json()).toMatchObject({ verified: true });
+    const readOnly = { authorization: `Bearer ${await keyFor(c.p, ['balance:read'])}` };
+    expect((await app.inject({ method: 'POST', url: '/v1/otp', headers: readOnly, payload: { to: '0754111333' } })).statusCode).toBe(403);
+  });
+
+  it('contact birthdays are set, returned and cleared as MM-DD', async () => {
+    const c = await newCustomer(h);
+    const auth = { authorization: `Bearer ${await keyFor(c.p)}` };
+    const made = await app.inject({ method: 'POST', url: '/v1/contacts', headers: auth, payload: { phone: '0754111222', birthday: '12-25' } });
+    expect(made.json()).toMatchObject({ birthday: '12-25' });
+    const url = `/v1/contacts/${made.json().id}`;
+    expect((await app.inject({ method: 'PATCH', url, headers: auth, payload: { first_name: 'Asha' } })).json()).toMatchObject({ birthday: '12-25' });
+    expect((await app.inject({ method: 'PATCH', url, headers: auth, payload: { birthday: null } })).json()).toMatchObject({ birthday: null });
+    expect((await app.inject({ method: 'PATCH', url, headers: auth, payload: { birthday: '02-31' } })).statusCode).toBe(422);
+  });
+
   it('customer A cannot reach customer B data through any API endpoint (test 10)', async () => {
     const a = await newCustomer(h, { topUp: '10000', old: true });
     const b = await newCustomer(h, { topUp: '10000', old: true });

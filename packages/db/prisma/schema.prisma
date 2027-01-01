@@ -127,6 +127,9 @@ model Account {
   dataRequests DataRequest[]
   customFields CustomField[]
   imports      ContactImport[]
+  otps         OtpVerification[]
+  sandbox      SandboxMessage[]
+  automations  Automation[]
 }
 
 model User {
@@ -215,6 +218,8 @@ model ApiKey {
   prefix     String    @unique
   hash       String
   scopes     String[]
+  /// Test keys go to the sandbox: nothing is sent or charged, and they cannot reach contacts.
+  testMode   Boolean   @default(false)
   lastUsedAt DateTime?
   revokedAt  DateTime?
   createdBy  String?
@@ -444,6 +449,9 @@ model Contact {
   firstName   String?
   lastName    String?
   fields      Json         @default("{}")
+  /// Day and month only: the birth year is never stored.
+  birthMonth  Int?
+  birthDay    Int?
   optedOutAt  DateTime?
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
@@ -453,6 +461,7 @@ model Contact {
 
   @@unique([accountId, phoneE164])
   @@index([accountId, createdAt])
+  @@index([accountId, birthMonth, birthDay])
 }
 
 model CustomField {
@@ -573,6 +582,8 @@ model Campaign {
   updatedAt     DateTime       @updatedAt
   account       Account        @relation(fields: [accountId], references: [id], onDelete: Cascade)
   messages      Message[]
+  /// Set when a reminder created this campaign. Unique, so one run can never send twice.
+  automationRunId String?      @unique
   review        ReviewItem?
 
   @@index([accountId, createdAt])
@@ -588,7 +599,13 @@ model Message {
   toE164        String
   network       NetworkCode?
   senderName    String
+  /// For one-time codes the body holds a mask; the code itself is in secretEnc until the SMS is handed over.
   body          String
+  secretEnc     String?
+  /// "otp" for one-time codes, otherwise null.
+  purpose       String?
+  /// Not sent after this time (one-time codes): cancelled and refunded instead.
+  validUntil    DateTime?
   encoding      String
   segments      Int
   messageType   MessageType
@@ -642,6 +659,120 @@ model InboundMessage {
   receivedAt     DateTime @default(now())
 
   @@index([fromE164])
+}
+
+// ---------------- One-time codes for customers' own apps ----------------
+enum OtpStatus {
+  pending
+  verified
+  failed
+  replaced
+}
+
+model OtpVerification {
+  id          String    @id
+  accountId   String
+  apiKeyId    String?
+  phoneE164   String
+  codeHash    String
+  status      OtpStatus @default(pending)
+  attempts    Int       @default(0)
+  maxAttempts Int
+  messageId   String?
+  testMode    Boolean   @default(false)
+  expiresAt   DateTime
+  verifiedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  account     Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId, phoneE164, createdAt])
+  @@index([createdAt])
+}
+
+// ---------------- Sandbox (test API keys) ----------------
+model SandboxMessage {
+  id             String        @id
+  accountId      String
+  batchId        String?
+  toE164         String
+  network        NetworkCode?
+  senderName     String
+  body           String
+  encoding       String
+  segments       Int
+  messageType    MessageType
+  status         MessageStatus @default(queued)
+  errorCode      String?
+  idempotencyKey String?
+  createdAt      DateTime      @default(now())
+  submittedAt    DateTime?
+  finalAt        DateTime?
+  account        Account       @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@unique([accountId, idempotencyKey])
+  @@index([accountId, createdAt])
+  @@index([batchId])
+  @@index([createdAt])
+}
+
+// ---------------- Automatic messages ----------------
+enum AutomationKind {
+  birthday
+  recurring
+}
+
+enum AutomationFrequency {
+  daily
+  weekly
+  monthly
+}
+
+model Automation {
+  id          String               @id @default(cuid())
+  accountId   String
+  createdBy   String?
+  name        String
+  kind        AutomationKind
+  frequency   AutomationFrequency  @default(daily)
+  /// 1 = Monday … 7 = Sunday (weekly).
+  weekday     Int?
+  /// 1–31 (monthly); short months use their last day.
+  dayOfMonth  Int?
+  /// "HH:MM" in Tanzania time.
+  sendTime    String
+  body        String
+  senderName  String?
+  messageType MessageType
+  addOptOut   Boolean              @default(true)
+  locale      String               @default("en")
+  /// Empty for birthdays = every contact with a birthday.
+  groupIds    String[]
+  active      Boolean              @default(true)
+  nextRunAt   DateTime?
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+  account     Account              @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  runs        AutomationRun[]
+
+  @@index([accountId, createdAt])
+  @@index([active, nextRunAt])
+}
+
+model AutomationRun {
+  id           String     @id @default(cuid())
+  automationId String
+  dueAt        DateTime
+  /// started | sent | no_recipients | skipped | failed
+  status       String     @default("started")
+  campaignId   String?
+  recipients   Int        @default(0)
+  detail       String?
+  startedAt    DateTime   @default(now())
+  finishedAt   DateTime?
+  automation   Automation @relation(fields: [automationId], references: [id], onDelete: Cascade)
+
+  @@unique([automationId, dueAt])
+  @@index([status, startedAt])
 }
 
 // ---------------- Platform ----------------

@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { startTransition, useActionState, useMemo, useState, type FormEvent } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { calculateSegments } from '@photoasms/core';
+import { TemplatePicker } from '@/components/TemplatePicker';
 import { composeAction, type PreviewState } from './actions';
 
 const ERRORS: Record<string, string> = {
@@ -19,6 +20,7 @@ const WARNINGS: Record<string, string> = {
   quiet_hours_wait: 'Promotional messages are not sent between 20:00 and 08:00. This send will start when quiet hours end.',
   duplicate_recent: 'Some recipients got a similar message recently.',
   content_review: 'This message will be checked by our team before sending.',
+  unfilled_blanks: 'The text still has a blank in [BRACKETS]. Fill it in before you send.',
   suppressed_removed: 'Some numbers have opted out and were removed.',
 };
 
@@ -36,6 +38,7 @@ const WARNINGS_SW: Record<string, string> = {
   quiet_hours_wait: 'Jumbe za matangazo hazitumwi kati ya saa 2:00 usiku na saa 2:00 asubuhi. Utumaji huu utaanza muda huo ukiisha.',
   duplicate_recent: 'Baadhi ya wapokeaji walipokea ujumbe unaofanana hivi karibuni.',
   content_review: 'Ujumbe huu utakaguliwa na timu yetu kabla ya kutumwa.',
+  unfilled_blanks: 'Ujumbe bado una nafasi kwenye [MABANO]. Ijaze kabla ya kutuma.',
   suppressed_removed: 'Baadhi ya namba zimejiondoa na zimeondolewa.',
 };
 
@@ -93,15 +96,7 @@ export function Composer({ senders, groups, templates, defaultLocale }: { sender
             </div>
           )}
         </fieldset>
-        {templates.length > 0 && (
-          <label className="block text-sm">
-            <span className="mb-1 block font-medium">{t('template')}</span>
-            <select className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2" defaultValue="" onChange={(e) => { const tp = templates.find((x) => x.id === e.target.value); if (tp) setBody(tp.body); }}>
-              <option value="">—</option>
-              {templates.map((tp) => <option key={tp.id} value={tp.id}>{tp.name}</option>)}
-            </select>
-          </label>
-        )}
+        <TemplatePicker own={templates} label={t('template')} onPick={(x) => { setBody(x.body); if (x.locale) setLocale(x.locale); if (x.type) setType(x.type); }} />
         <label className="block text-sm">
           <span className="mb-1 block font-medium">{t('message')}</span>
           <textarea name="body" required rows={5} value={body} onChange={(e) => setBody(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2" />

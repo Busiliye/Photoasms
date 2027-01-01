@@ -42,6 +42,7 @@ process.on('unhandledRejection', (e) => void reportError(log, e, { source: 'unha
 async function schedule() {
   const rep = [
     { q: 'campaigns' as const, name: 'campaigns.scheduled', every: 30_000 },
+    { q: 'campaigns' as const, name: 'automations.run', every: 60_000 },
     { q: 'payments' as const, name: 'payments.reconcile', every: 5 * 60_000 },
     { q: 'dlr' as const, name: 'messages.expire', every: 15 * 60_000 },
     { q: 'maintenance' as const, name: 'alerts.check', every: 30 * 60_000 },

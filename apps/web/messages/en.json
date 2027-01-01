@@ -11,6 +11,7 @@
     "dashboard": "Dashboard",
     "send": "Send SMS",
     "campaigns": "Campaigns",
+    "automations": "Automatic",
     "messages": "Messages",
     "contacts": "Contacts",
     "senderIds": "Sender IDs",

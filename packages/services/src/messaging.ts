@@ -1,4 +1,4 @@
-import { calculateSegments, isInQuietHours, nextAllowedSendTime, normalizeTzPhone, optOutLine, parseNumberList, renderTemplate, type NetworkCode, NETWORKS, parseUnits, formatMoney, money } from '@photoasms/core';
+import { calculateSegments, hasUnfilledBlanks, isInQuietHours, nextAllowedSendTime, normalizeTzPhone, optOutLine, parseNumberList, renderTemplate, type NetworkCode, NETWORKS, parseUnits, formatMoney, money } from '@photoasms/core';
 import { Prisma, type Campaign, type Currency, type Message, type MessageType } from '@photoasms/db';
 import type { DeliveryUpdate, RawCallback, SubmitResult } from '@photoasms/providers';
 import { now, type Ctx } from './context';
@@ -12,7 +12,7 @@ import { approvedSenders, assertCanUseSender, resolveSender } from './senderIds'
 import { checkContent, reviewAndVelocity } from './content';
 import { emitEvent } from './webhooks';
 import { audit, SYSTEM } from './audit';
-import { shortCode, sha256 } from './crypto';
+import { decrypt, encrypt, shortCode, sha256 } from './crypto';
 import { notifySms } from './notify';
 import { checkLowBalance } from './alerts';
 import { sendBrandedEmail } from './emails';
@@ -149,6 +149,7 @@ export async function previewSend(ctx: Ctx, p: Principal, input: SendInput) {
   if (fallbackNetworks.size) warnings.push('default_sender_fallback');
   if (quietWait) warnings.push('quiet_hours_wait');
   if (recentDup > 0) warnings.push('duplicate_recent');
+  if (hasUnfilledBlanks(input.body)) warnings.push('unfilled_blanks');
   if (content.action === 'review') warnings.push('content_review');
   if (suppressed.size) warnings.push('suppressed_removed');
   return {
@@ -200,7 +201,7 @@ function priceAll(recipients: Recipient[], opts: RenderOpts, book: PriceBook) {
 }
 
 // ---------------- Create campaign (confirm) ----------------
-export async function createCampaign(ctx: Ctx, p: Principal, input: SendInput & { confirm?: boolean }) {
+export async function createCampaign(ctx: Ctx, p: Principal, input: SendInput & { confirm?: boolean }, opts: { automationRunId?: string } = {}) {
   const accountId = requireRole(p, ['owner', 'manager', 'agent']);
   requireScope(p, 'messages:send');
   requireWrite(p);
@@ -234,6 +235,7 @@ export async function createCampaign(ctx: Ctx, p: Principal, input: SendInput & 
         totalRecipients: preview.totalRecipients,
         estCostMicros: preview.totalMicros,
         currency: account.walletCurrency,
+        automationRunId: opts.automationRunId,
       },
     });
     const hold = await postTransaction(ctx, account.wallet!.id, 'hold', preview.totalMicros, account.walletCurrency, { idempotencyKey: `campaign-hold:${c.id}`, reference: c.id, memo: `Hold for ${c.name}`, createdBy: p.userId, tx });
@@ -352,10 +354,22 @@ export async function refundDecision(ctx: Ctx, kind: 'rejected' | 'provider_faul
 export async function sendMessages(ctx: Ctx, messageIds: string[]) {
   const t = now(ctx);
   const msgs = await ctx.db.message.findMany({ where: { id: { in: messageIds }, status: 'queued' }, include: { campaign: { select: { status: true } } } });
-  const ready = msgs.filter((m) => !m.campaign || m.campaign.status === 'sending');
+  const sendable = msgs.filter((m) => !m.campaign || m.campaign.status === 'sending');
+  // A one-time code that waited past its expiry is useless: cancel and refund it instead of sending it.
+  const tooLate = sendable.filter((m) => m.validUntil && m.validUntil <= t);
+  for (const m of tooLate) {
+    await ctx.db.$transaction(async (tx) => {
+      const r = await tx.message.updateMany({ where: { id: m.id, status: 'queued' }, data: { status: 'cancelled', errorCode: 'EXPIRED_BEFORE_SENDING', finalAt: t, secretEnc: null } });
+      if (!r.count) return;
+      await tx.messageEvent.create({ data: { messageId: m.id, status: 'cancelled', detail: 'expired before sending' } });
+      await settle(ctx, m, 'release', tx);
+    });
+    await emitStatus(ctx, { ...m, status: 'cancelled', errorCode: 'EXPIRED_BEFORE_SENDING' });
+  }
+  const ready = sendable.filter((m) => !tooLate.includes(m));
   if (!ready.length) return { sent: 0 };
   const maxAttempts = await getSetting(ctx, 'sendMaxAttempts');
-  const results = await ctx.sms.send(ready.map((m) => ({ messageId: m.id, to: m.toE164, from: m.senderName, body: m.body, network: m.network as NetworkCode | null })));
+  const results = await ctx.sms.send(ready.map((m) => ({ messageId: m.id, to: m.toE164, from: m.senderName, body: m.secretEnc ? decrypt(m.secretEnc, ctx.config.encryptionKey) : m.body, network: m.network as NetworkCode | null })));
   const byId = new Map(results.map((r) => [r.messageId, r]));
   const retry: string[] = [];
   // Accepted messages: one UPDATE for the whole batch plus one insert of their events.
@@ -366,7 +380,7 @@ export async function sendMessages(ctx: Ctx, messageIds: string[]) {
       return Prisma.sql`(${m.id}, ${r.providerMessageId ?? null}, ${r.costMicros ?? null}::bigint, ${r.providerCode ?? ctx.sms.code})`;
     }));
     await ctx.db.$transaction([
-      ctx.db.$executeRaw`UPDATE "Message" AS m SET "status" = 'sent'::"MessageStatus", "providerCode" = v.code, "providerMsgId" = v.pid, "submittedAt" = ${t}, "attempts" = m."attempts" + 1, "costMicros" = COALESCE(v.cost, m."costMicros") FROM (VALUES ${values}) AS v(id, pid, cost, code) WHERE m.id = v.id AND m."status" = 'queued'::"MessageStatus"`,
+      ctx.db.$executeRaw`UPDATE "Message" AS m SET "status" = 'sent'::"MessageStatus", "providerCode" = v.code, "providerMsgId" = v.pid, "submittedAt" = ${t}, "secretEnc" = NULL, "attempts" = m."attempts" + 1, "costMicros" = COALESCE(v.cost, m."costMicros") FROM (VALUES ${values}) AS v(id, pid, cost, code) WHERE m.id = v.id AND m."status" = 'queued'::"MessageStatus"`,
       ctx.db.messageEvent.createMany({ data: accepted.map((m) => ({ messageId: m.id, status: 'sent' as const, at: t })) }),
     ]);
   }
@@ -385,7 +399,7 @@ export async function sendMessages(ctx: Ctx, messageIds: string[]) {
     const status = temporary ? 'failed' : 'rejected';
     const decision = await refundDecision(ctx, temporary ? 'provider_fault' : r!.providerError === false ? 'subscriber_fault' : 'rejected');
     await ctx.db.$transaction(async (tx) => {
-      await tx.message.update({ where: { id: m.id }, data: { status, attempts, errorCode: r?.errorCode ?? 'RETRIES_EXHAUSTED', finalAt: t, events: { create: { status, detail: r?.errorCode } } } });
+      await tx.message.update({ where: { id: m.id }, data: { status, attempts, errorCode: r?.errorCode ?? 'RETRIES_EXHAUSTED', finalAt: t, secretEnc: null, events: { create: { status, detail: r?.errorCode } } } });
       await settle(ctx, m, decision, tx);
     });
     await emitStatus(ctx, { ...m, status, errorCode: r?.errorCode ?? 'RETRIES_EXHAUSTED' });
@@ -620,7 +634,7 @@ export async function reviewQueue(ctx: Ctx) {
 }
 
 // ---------------- Single message (API) ----------------
-export async function sendSingle(ctx: Ctx, p: Principal, input: { to: string; body: string; messageType: MessageType; senderName?: string | null; idempotencyKey?: string; addOptOut?: boolean }) {
+export async function sendSingle(ctx: Ctx, p: Principal, input: { to: string; body: string; messageType: MessageType; senderName?: string | null; idempotencyKey?: string; addOptOut?: boolean; otp?: { code: string; validUntil: Date } }) {
   const accountId = requireRole(p, ['owner', 'manager', 'agent']);
   requireScope(p, 'messages:send');
   requireWrite(p);
@@ -650,10 +664,13 @@ export async function sendSingle(ctx: Ctx, p: Principal, input: { to: string; bo
     code = link.code;
   }
   const body = renderFor(r, opts, code);
+  // One-time codes are never stored readable: the row keeps a mask of the same length, and the real text
+  // stays encrypted only until the SMS is handed to the provider.
+  const secret = input.otp ? { body: body.replaceAll(input.otp.code, '*'.repeat(input.otp.code.length)), secretEnc: encrypt(body, ctx.config.encryptionKey), purpose: 'otp', validUntil: input.otp.validUntil } : {};
   const seg = calculateSegments(body);
   const rc = await routeCost(ctx, r.network, account.walletCurrency);
   const message = await ctx.db.$transaction(async (tx) => {
-    const m = await tx.message.create({ data: { accountId, createdBy: p.userId, apiKeyId: p.apiKeyId, toE164: n.e164, network: r.network, senderName: resolveSender(input.senderName, r.network, approved, defaultSender).name, body, encoding: seg.encoding, segments: seg.segments, messageType: input.messageType, priceMicros: preview.totalMicros, costMicros: (rc?.costMicros ?? 0n) * BigInt(seg.segments), currency: account.walletCurrency, providerCode: ctx.sms.code, idempotencyKey: input.idempotencyKey ? `api:${input.idempotencyKey}` : null } });
+    const m = await tx.message.create({ data: { accountId, createdBy: p.userId, apiKeyId: p.apiKeyId, toE164: n.e164, network: r.network, senderName: resolveSender(input.senderName, r.network, approved, defaultSender).name, body, encoding: seg.encoding, segments: seg.segments, messageType: input.messageType, priceMicros: preview.totalMicros, costMicros: (rc?.costMicros ?? 0n) * BigInt(seg.segments), currency: account.walletCurrency, providerCode: ctx.sms.code, idempotencyKey: input.idempotencyKey ? `api:${input.idempotencyKey}` : null, ...secret } });
     await postTransaction(ctx, account.wallet!.id, 'hold', preview.totalMicros, account.walletCurrency, { idempotencyKey: `msg-hold:${m.id}`, reference: m.id, memo: 'Single message', tx });
     return m;
   });

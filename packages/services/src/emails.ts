@@ -7,7 +7,7 @@ import { getSetting } from './settings';
  * Each template gives a subject, plain-text body and an optional call-to-action link; `renderEmailHtml`
  * wraps them in the PHOTOASMS layout. Kiswahili needs native-speaker review.
  */
-export type EmailKind = 'otp' | 'welcome' | 'password_reset' | 'topup_receipt' | 'low_balance' | 'sender_id_decision' | 'campaign_finished' | 'invoice_ready';
+export type EmailKind = 'otp' | 'welcome' | 'password_reset' | 'topup_receipt' | 'low_balance' | 'sender_id_decision' | 'campaign_finished' | 'invoice_ready' | 'automation_failed';
 
 export type EmailData = {
   otp: { code: string; minutes: number };
@@ -18,6 +18,7 @@ export type EmailData = {
   sender_id_decision: { name: string; network: string; approved: boolean; reason?: string };
   campaign_finished: { campaign: string; delivered: number; failed: number; cost: string; id: string };
   invoice_ready: { number: string; period: string; total: string };
+  automation_failed: { name: string; lowBalance: boolean };
 };
 
 type Built = { subject: string; heading: string; body: string[]; cta?: { label: string; href: string } };
@@ -62,6 +63,17 @@ export function buildEmail<K extends EmailKind>(kind: K, locale: string, d: Emai
     case 'invoice_ready': {
       const x = d as EmailData['invoice_ready'];
       return { subject: L(`Invoice ${x.number} is ready`, `Ankara ${x.number} iko tayari`), heading: x.number, body: [L(`Your invoice for ${x.period} is ready. Total: ${x.total} including VAT.`, `Ankara yako ya ${x.period} iko tayari. Jumla: ${x.total} pamoja na VAT.`)], cta: { label: L('Download invoice', 'Pakua ankara'), href: `${appUrl}/app/wallet` } };
+    }
+    case 'automation_failed': {
+      const x = d as EmailData['automation_failed'];
+      return {
+        subject: L(`Automatic message not sent: ${x.name}`, `Ujumbe wa kujirudia haukutumwa: ${x.name}`),
+        heading: x.name,
+        body: [
+          x.lowBalance ? L('Today’s automatic message was not sent because your balance is too low. Top up so the next one goes out.', 'Ujumbe wa leo haukutumwa kwa sababu salio lako halitoshi. Ongeza salio ili ujumbe ujao utumwe.') : L('Today’s automatic message was not sent. Open the page below to see the reason.', 'Ujumbe wa leo haukutumwa. Fungua ukurasa hapa chini kuona sababu.'),
+        ],
+        cta: { label: L('View automatic messages', 'Tazama jumbe za kujirudia'), href: `${appUrl}/app/automations` },
+      };
     }
   }
   throw new Error(`Unknown email kind ${String(kind)}`);

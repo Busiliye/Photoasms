@@ -1,9 +1,11 @@
 'use server';
 import { revalidatePath } from 'next/cache';
-import { AppError, admin, apiKeys, auth, contacts, messaging, payments, senderIds, support, webhooks } from '@photoasms/services';
-import { normalizeTzPhone, type NetworkCode } from '@photoasms/core';
+import { AppError, admin, apiKeys, auth, automations, contacts, messaging, payments, senderIds, support, webhooks } from '@photoasms/services';
+import { normalizeTzPhone, parseBirthday, type Birthday, type NetworkCode } from '@photoasms/core';
 import { act, errorMessage, getCtx, requireCustomer, setFlash, str, withParam } from '@/lib/server';
 import { redirect } from 'next/navigation';
+import { getLocale } from 'next-intl/server';
+import { swText } from '@/lib/sw-dictionary';
 
 // ---------- Campaigns ----------
 export async function campaignControlAction(fd: FormData) {
@@ -20,11 +22,71 @@ export async function campaignControlAction(fd: FormData) {
   });
 }
 
+// ---------- Automatic messages ----------
+/** Returns the error instead of redirecting with it, so the form keeps everything the customer typed. */
+export async function saveAutomationAction(fd: FormData): Promise<{ error: string }> {
+  const p = await requireCustomer();
+  const id = str(fd, 'id') || undefined;
+  let target: string;
+  try {
+    const frequency = str(fd, 'frequency');
+    const r = await automations.saveAutomation(getCtx(), p, {
+      id,
+      name: str(fd, 'name'),
+      kind: str(fd, 'kind') === 'recurring' ? 'recurring' : 'birthday',
+      frequency: frequency === 'daily' || frequency === 'weekly' ? frequency : 'monthly',
+      weekday: Number(str(fd, 'weekday')) || null,
+      dayOfMonth: Number(str(fd, 'dayOfMonth')) || null,
+      sendTime: str(fd, 'sendTime'),
+      body: String(fd.get('body') ?? ''),
+      senderName: str(fd, 'senderName') || null,
+      messageType: str(fd, 'messageType') === 'transactional' ? 'transactional' : 'promotional',
+      locale: str(fd, 'locale') === 'sw' ? 'sw' : 'en',
+      groupIds: fd.getAll('groupIds').map(String).filter(Boolean),
+    });
+    target = withParam('/app/automations', 'ok', r.cost ? `Automatic message saved. It reaches ${r.recipients} people now and costs about ${r.cost} each time.` : `Automatic message saved. ${r.recipients} contacts have a birthday saved.`);
+  } catch (e) {
+    const error = errorMessage(e);
+    return { error: (await getLocale()) === 'sw' ? swText(error) : error };
+  }
+  redirect(target);
+}
+
+export async function automationControlAction(fd: FormData) {
+  const p = await requireCustomer();
+  const op = str(fd, 'op');
+  await act('/app/automations', async () => {
+    const ctx = getCtx();
+    const id = str(fd, 'id');
+    if (op === 'delete') {
+      await automations.deleteAutomation(ctx, p, id);
+      return 'Automatic message deleted';
+    }
+    await automations.setAutomationActive(ctx, p, id, op === 'resume');
+    return op === 'resume' ? 'Automatic message resumed' : 'Automatic message paused';
+  });
+}
+
 // ---------- Contacts ----------
+function birthdayInput(text: string): Birthday | null {
+  if (!text) return null;
+  const b = parseBirthday(text);
+  if (!b) throw new AppError('invalid', 'Enter the birthday as day/month, for example 25/12', 422);
+  return b;
+}
+
+export async function birthdayAction(fd: FormData) {
+  const p = await requireCustomer();
+  await act('/app/contacts', async () => {
+    await contacts.setBirthday(getCtx(), p, str(fd, 'phone'), birthdayInput(str(fd, 'birthday')));
+    return 'Birthday saved';
+  });
+}
+
 export async function createContactAction(fd: FormData) {
   const p = await requireCustomer();
   await act('/app/contacts', async () => {
-    await contacts.createContact(getCtx(), p, { phone: str(fd, 'phone'), firstName: str(fd, 'firstName') || null, lastName: str(fd, 'lastName') || null, groupIds: fd.getAll('groupIds').map(String).filter(Boolean), consent: { source: 'manual', purpose: str(fd, 'purpose') || 'customer communication' } });
+    await contacts.createContact(getCtx(), p, { phone: str(fd, 'phone'), firstName: str(fd, 'firstName') || null, lastName: str(fd, 'lastName') || null, birthday: birthdayInput(str(fd, 'birthday')), groupIds: fd.getAll('groupIds').map(String).filter(Boolean), consent: { source: 'manual', purpose: str(fd, 'purpose') || 'customer communication' } });
     return 'Contact added';
   });
 }
@@ -85,7 +147,7 @@ export async function importAction(fd: FormData) {
     const imp = await contacts.startImport(getCtx(), p, {
       filename: file.name,
       data,
-      mapping: { phone: pick('phoneCol', pv.suggested.phone)!, firstName: pick('firstCol', pv.suggested.firstName), lastName: pick('lastCol', pv.suggested.lastName) },
+      mapping: { phone: pick('phoneCol', pv.suggested.phone)!, firstName: pick('firstCol', pv.suggested.firstName), lastName: pick('lastCol', pv.suggested.lastName), birthday: pick('birthdayCol', pv.suggested.birthday) },
       groupId: str(fd, 'groupId') || undefined,
       consent: { source: str(fd, 'source') || 'import', purpose: str(fd, 'purpose') },
     });
@@ -158,7 +220,7 @@ export async function createKeyAction(fd: FormData) {
   const p = await requireCustomer();
   let target: string;
   try {
-    const r = await apiKeys.createApiKey(getCtx(), p, { name: str(fd, 'name') || 'API key', scopes: fd.getAll('scopes').map(String) });
+    const r = await apiKeys.createApiKey(getCtx(), p, { name: str(fd, 'name') || 'API key', scopes: fd.getAll('scopes').map(String), testMode: str(fd, 'mode') === 'test' });
     await setFlash('pa_secret', `API key (copy it now, it is shown only once): ${r.key}`);
     target = '/app/developers?ok=Key+created';
   } catch (e) {

@@ -1,3 +1,4 @@
+import { formatBirthday } from '@photoasms/core';
 import { now, type Ctx } from './context';
 import { requireRole, requireStaff, tenant, type Principal } from './access';
 import { invalid, notFound } from './errors';
@@ -32,7 +33,7 @@ export async function requestDataExport(ctx: Ctx, p: Principal) {
   const messages = await ctx.db.message.findMany({ where: { accountId }, select: { createdAt: true, toE164: true, status: true, body: true }, take: 500_000 });
   const csv = [
     '# contacts',
-    toCsv([['phone', 'first_name', 'last_name', 'opted_out', 'consents'], ...contacts.map((c) => [c.phoneE164, c.firstName, c.lastName, c.optedOutAt?.toISOString() ?? '', c.consents.map((x) => `${x.source}:${x.purpose}:${x.capturedAt.toISOString()}`).join(' | ')])]),
+    toCsv([['phone', 'first_name', 'last_name', 'birthday', 'opted_out', 'consents'], ...contacts.map((c) => [c.phoneE164, c.firstName, c.lastName, formatBirthday(c), c.optedOutAt?.toISOString() ?? '', c.consents.map((x) => `${x.source}:${x.purpose}:${x.capturedAt.toISOString()}`).join(' | ')])]),
     '# messages',
     toCsv([['created_at', 'to', 'status', 'body'], ...messages.map((m) => [m.createdAt.toISOString(), m.toE164, m.status, m.body])]),
   ].join('\n');
@@ -49,6 +50,8 @@ export async function deleteSubjectData(ctx: Ctx, p: Principal, phoneE164: strin
   const r = await ctx.db.dataRequest.create({ data: { accountId, type: `delete:${phoneE164}`, requestedBy: p.userId } });
   await ctx.db.contact.deleteMany({ where: { accountId, phoneE164 } });
   await ctx.db.message.updateMany({ where: { accountId, toE164: phoneE164 }, data: { body: '[deleted on request]' } });
+  await ctx.db.otpVerification.deleteMany({ where: { accountId, phoneE164 } });
+  await ctx.db.sandboxMessage.deleteMany({ where: { accountId, toE164: phoneE164 } });
   // Keep a suppression row so the number is never messaged again (the minimum needed to honour the request).
   await ctx.db.suppression.upsert({ where: { accountId_phoneE164: { accountId, phoneE164 } }, create: { accountId, phoneE164, reason: 'data_deletion' }, update: {} });
   await ctx.db.dataRequest.update({ where: { id: r.id }, data: { status: 'completed', completedAt: now(ctx) } });
@@ -67,14 +70,20 @@ export async function listDataRequests(ctx: Ctx, p: Principal) {
   return ctx.db.dataRequest.findMany({ where: { accountId: tenant(p) }, orderBy: { createdAt: 'desc' } });
 }
 
-/** Worker job: apply the data-retention setting to message bodies and raw callbacks. */
+const OTP_KEEP_DAYS = 30;
+const SANDBOX_KEEP_DAYS = 7;
+
+/** Worker job: apply the data-retention setting to message bodies and raw callbacks, and clear old codes and sandbox messages. */
 export async function applyRetention(ctx: Ctx) {
   const days = await getSetting(ctx, 'dataRetentionDays');
   const cutoff = new Date(now(ctx).getTime() - days * 86400_000);
   const m = await ctx.db.message.updateMany({ where: { createdAt: { lt: cutoff }, NOT: { body: '[expired by retention policy]' } }, data: { body: '[expired by retention policy]' } });
   const raw = await ctx.db.rawCallback.deleteMany({ where: { receivedAt: { lt: cutoff } } });
   const inbound = await ctx.db.inboundMessage.deleteMany({ where: { receivedAt: { lt: cutoff } } });
-  return { messages: m.count, rawCallbacks: raw.count, inbound: inbound.count };
+  const t = now(ctx).getTime();
+  const otps = await ctx.db.otpVerification.deleteMany({ where: { createdAt: { lt: new Date(t - Math.min(days, OTP_KEEP_DAYS) * 86400_000) } } });
+  const sandbox = await ctx.db.sandboxMessage.deleteMany({ where: { createdAt: { lt: new Date(t - SANDBOX_KEEP_DAYS * 86400_000) } } });
+  return { otps: otps.count, sandbox: sandbox.count, messages: m.count, rawCallbacks: raw.count, inbound: inbound.count };
 }
 
 export async function getTicket(ctx: Ctx, staff: Principal, id: string) {

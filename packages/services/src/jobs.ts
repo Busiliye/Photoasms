@@ -6,6 +6,7 @@ import { checkProviderBalances } from './alerts';
 import { generateAllInvoices } from './documents';
 import { processImport, type ImportMapping } from './contacts';
 import { applyRetention } from './support';
+import { runDueAutomations } from './automations';
 
 /** One dispatcher for every background job, used by the BullMQ worker and by tests. */
 export async function runJob(ctx: Ctx, name: JobName, data: Record<string, unknown>) {
@@ -24,6 +25,8 @@ export async function runJob(ctx: Ctx, name: JobName, data: Record<string, unkno
       return { ...(await expireStaleMessages(ctx)), ...(await requeueStuckMessages(ctx)) };
     case 'campaigns.scheduled':
       return startDueCampaigns(ctx);
+    case 'automations.run':
+      return runDueAutomations(ctx);
     case 'alerts.check':
       return checkProviderBalances(ctx);
     case 'reports.monthlyInvoices':

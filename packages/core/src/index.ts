@@ -7,3 +7,5 @@ export * from './template';
 export * from './optout';
 export * from './senderId';
 export * from './time';
+export * from './birthday';
+export * from './templateLibrary';

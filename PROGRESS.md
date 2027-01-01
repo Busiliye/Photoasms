@@ -30,6 +30,10 @@ Updated: 2026-12-26. Status key: done · partial · todo. "Mock" means it runs e
 
 Kiswahili admin console; translated notices and status labels; per-requirement trace (rule 1.7); dark mode; Inter font and Lucide icons; phone bottom navigation; error/retry screens and pending spinners; template list/edit/delete; import progress bar; 8 branded EN/SW emails (welcome, campaign finished and invoice ready are new); PostgreSQL row-level security backstop.
 
+## New services (1 Jan 2027)
+
+Verification codes (OTP) API, free test API keys, birthday messages and repeating reminders, and 26 ready-made texts in English and Kiswahili. Checks on this version: 200 of 200 unit and integration tests, 8 of 8 browser tests, smoke test 10 of 10, lint, typecheck and contrast clean, no known vulnerable dependencies. All on mock SMS. HawkScan was not run (no StackHawk key); the changes had a manual security read-through instead.
+
 ## Known gaps
 
 - Kiswahili strings need native-speaker review.

@@ -40,6 +40,7 @@ PHOTOASMS lets your business send SMS to customers on every Tanzanian network. I
   2. Match the columns (phone, first name and so on).
   3. Choose a group and say how the people agreed to receive messages.
   4. The import report shows valid, invalid and duplicate numbers, and the split by network.
+- **Birthdays:** add a birthday as day/month, for example `25/12`, when you add a contact, or import a birthday column. We keep only the day and month, never the year.
 - **Groups** let you send to a set of contacts at once.
 - **Opt-outs:** numbers that replied STOP or SIMAMA, or used the opt-out link. You will never message them again from this account.
 
@@ -54,7 +55,7 @@ The sender ID is the name people see, such as `MYSHOP` (up to 11 letters or digi
 ### 5. Send SMS (Send SMS)
 
 1. Choose recipients: paste numbers, pick groups, or both. Duplicates and invalid numbers are removed and shown.
-2. Write the message. Use `{first_name}` and other fields to personalise it.
+2. Write the message, or pick a **ready-made text** for schools, shops, churches, SACCOs, clinics or greetings, in English or Kiswahili. Replace every part in `[BRACKETS]` with your own details. Use `{first_name}` and other fields to personalise it.
    - The counter shows characters and SMS parts. Plain text gives 160 characters per SMS.
    - Emoji and some symbols switch to a shorter limit (70 per SMS) and can double the cost.
 3. Choose the type:
@@ -92,9 +93,21 @@ Spending over time, messages by network and status, and exports of messages and 
 - **Language:** English or Kiswahili. You can also switch at the top of every page.
 - **Your data:** download all your data, or ask us to delete your account.
 
-### 9. Developers
+### 9. Automatic messages (Automatic)
 
-Connect your own system with an API key and webhooks. See the [developer guide](DEVELOPER_GUIDE.md).
+- **Birthday messages** go to each contact on their birthday, at the time you choose. People born on 29 February get theirs on 28 February in other years.
+- **Repeating reminders** go to the groups you choose every day, every week or every month, for example school fees or a loan payment. In a month that is too short, day 31 means the last day.
+
+How it works:
+
+1. Open **Automatic** and choose birthday or repeating reminder.
+2. Pick a ready-made text or write your own, then choose the time and save.
+3. Each time it runs, it appears in **Campaigns** and is charged like any other send. Keep enough balance in your wallet. If a run fails, the account owner gets an email.
+4. You can **pause**, **resume**, edit or delete it at any time. Dates that pass while it is paused are not sent later.
+
+### 10. Developers
+
+Connect your own system with an API key and webhooks. Your developer can start with a free **test key**, which sends nothing and costs nothing. The API can also send and check **verification codes** (OTP). See the [developer guide](DEVELOPER_GUIDE.md).
 
 ### Help
 
@@ -135,6 +148,7 @@ PHOTOASMS inaiwezesha biashara yako kutuma SMS kwa wateja kwenye mitandao yote y
   2. Linganisha safu (simu, jina la kwanza n.k.).
   3. Chagua kundi na ueleze jinsi watu walivyokubali kupokea jumbe.
   4. Ripoti ya upakiaji inaonyesha namba sahihi, zisizo sahihi, zilizojirudia na mgawanyo kwa mitandao.
+- **Siku za kuzaliwa:** weka siku ya kuzaliwa kama siku/mwezi, kwa mfano `25/12`, unapoongeza anwani, au pakia safu ya siku za kuzaliwa. Tunahifadhi siku na mwezi tu, si mwaka.
 - **Makundi** yanakusaidia kutuma kwa anwani nyingi kwa mara moja.
 - **Waliojiondoa:** namba zilizojibu STOP au SIMAMA, au zilizotumia kiungo cha kujiondoa. Hutazitumia ujumbe tena kutoka akaunti hii.
 
@@ -149,7 +163,7 @@ Jina la mtumaji ndilo watu wanaloliona, kama `DUKALANGU` (hadi herufi au tarakim
 ### 5. Tuma SMS (Tuma SMS)
 
 1. Chagua wapokeaji: bandika namba, chagua makundi, au vyote viwili. Namba zilizojirudia na zisizo sahihi zinaondolewa na kuonyeshwa.
-2. Andika ujumbe. Tumia `{first_name}` na sehemu nyingine kuufanya uwe wa mtu binafsi.
+2. Andika ujumbe, au chagua **ujumbe ulioandaliwa** kwa shule, maduka, makanisa, SACCOS, kliniki au salamu, kwa Kiswahili au Kiingereza. Badilisha kila sehemu iliyo kwenye `[MABANO]` kwa taarifa zako. Tumia `{first_name}` na sehemu nyingine kuufanya uwe wa mtu binafsi.
    - Kihesabu kinaonyesha herufi na idadi ya sehemu za SMS. Maandishi ya kawaida ni herufi 160 kwa SMS moja.
    - Emoji na baadhi ya alama zinapunguza kikomo (70 kwa SMS) na zinaweza kuongeza gharama mara mbili.
 3. Chagua aina:
@@ -187,9 +201,21 @@ Matumizi kwa muda, jumbe kwa mtandao na hali, na kupakua jumbe na miamala ya poc
 - **Lugha:** Kiingereza au Kiswahili. Unaweza pia kubadili juu ya kila ukurasa.
 - **Taarifa zako:** pakua taarifa zako zote, au tuombe tufute akaunti yako.
 
-### 9. Wasanidi
+### 9. Jumbe za kujirudia (Za kujirudia)
 
-Unganisha mfumo wako kwa ufunguo wa API na webhooks. Angalia [mwongozo wa wasanidi](DEVELOPER_GUIDE.md) (kwa Kiingereza).
+- **Salamu za siku ya kuzaliwa** zinatumwa kwa kila mtu siku yake ya kuzaliwa, saa unayochagua. Waliozaliwa tarehe 29 Februari wanazipata tarehe 28 Februari katika miaka mingine.
+- **Vikumbusho vya kujirudia** vinatumwa kwa makundi unayochagua kila siku, kila wiki au kila mwezi, kwa mfano ada ya shule au marejesho ya mkopo. Mwezi ukiwa mfupi, tarehe 31 inamaanisha siku ya mwisho ya mwezi.
+
+Jinsi inavyofanya kazi:
+
+1. Fungua **Za kujirudia** na uchague salamu za kuzaliwa au kikumbusho.
+2. Chagua ujumbe ulioandaliwa au andika wako, kisha chagua saa na uhifadhi.
+3. Kila inapotumwa, inaonekana kwenye **Kampeni** na inalipiwa kama utumaji mwingine. Hakikisha pochi ina salio la kutosha. Ikishindwa kutumwa, mmiliki wa akaunti anapata barua pepe.
+4. Unaweza **kusitisha**, **kuendelea**, kuhariri au kufuta wakati wowote. Tarehe zilizopita ikiwa imesitishwa hazitumwi baadaye.
+
+### 10. Wasanidi
+
+Unganisha mfumo wako kwa ufunguo wa API na webhooks. Msanidi wako anaweza kuanza na **ufunguo wa majaribio** wa bure, ambao hautumi SMS wala kutoza. API inaweza pia kutuma na kukagua **namba za uthibitisho** (OTP). Angalia [mwongozo wa wasanidi](DEVELOPER_GUIDE.md) (kwa Kiingereza).
 
 ### Msaada
 

@@ -20,6 +20,21 @@ Authorization: Bearer pa_live_xxxxxxxx_xxxxxxxxxxxxxxxx
 
 Each key can make 600 requests per minute (60 per minute for bulk sends). Above that, you get HTTP `429` with `{"error":{"code":"rate_limited",…}}`.
 
+### Test keys (free)
+
+Choose **Test key** when you create a key to get one that starts with `pa_test_`. It works with the same addresses and answers in the same shape, plus `"test": true`, but **no SMS is sent and nothing is charged**. Build and check your integration with a test key, then swap in a live key.
+
+| Number ends with | Simulated result |
+|---|---|
+| `0000` | `failed` (`ABSENT_SUBSCRIBER`) |
+| `9999` | `rejected` (`TEST_REJECTED`) |
+| `9997` | stays `sent` (no delivery report) |
+| anything else | `delivered` |
+
+- Test keys work with messages, bulk messages, campaigns, verification codes, balance (a made-up amount) and prices. They cannot read or change your contacts, groups or sender IDs (`test_key_not_allowed`).
+- Limits: 1,000 simulated messages per day and 100 numbers per bulk request. Simulated messages are deleted after 7 days.
+- Webhooks are not sent for simulated messages. Use **Send test** on the webhook instead.
+
 ## 2. Basics
 
 - **Phone numbers:** `+255754123456`, `255754123456` and `0754 123 456` are all accepted. Responses always use `+255…`.
@@ -35,10 +50,10 @@ Each key can make 600 requests per minute (60 per minute for bulk sends). Above 
   | 400 / 422 | `invalid`, `cannot_send` |
   | 401 | `unauthorized` (missing, wrong or revoked key) |
   | 402 | `insufficient_balance` |
-  | 403 | `forbidden` (scope missing) |
+  | 403 | `forbidden` (scope missing), `test_key_not_allowed` |
   | 404 | `not_found` (including other accounts' data) |
   | 409 | `confirmation_required` |
-  | 429 | `rate_limited`, `velocity_limit` |
+  | 429 | `rate_limited`, `velocity_limit`, `otp_resend_wait`, `otp_limit`, `test_limit` |
 
 - **Idempotency:** send an `Idempotency-Key` header with a single send. Retrying with the same key returns the original message (HTTP 200 instead of 201) and charges once.
 - **Request IDs:** every response carries `x-request-id`. Quote it when you contact support.
@@ -49,6 +64,8 @@ Each key can make 600 requests per minute (60 per minute for bulk sends). Above 
 |---|---|---|---|
 | POST | `/v1/messages` | messages:send | Send one SMS |
 | POST | `/v1/messages/bulk` | messages:send | Same text to up to 100,000 numbers (creates a campaign) |
+| POST | `/v1/otp` | messages:send | Create a verification code and send it by SMS |
+| POST | `/v1/otp/verify` | messages:send | Check the code your user typed (free) |
 | GET | `/v1/messages/{id}` | messages:read | One message with its status history |
 | GET | `/v1/messages` | messages:read | List messages (filters: `status`, `to`, `campaign_id`, `network`, `from`, `until`; cursor pagination) |
 | GET | `/v1/campaigns/{id}` | messages:read | Campaign progress |
@@ -60,6 +77,8 @@ Each key can make 600 requests per minute (60 per minute for bulk sends). Above 
 | GET, POST | `/v1/groups` | contacts:read / write | List or create groups |
 | PATCH, DELETE | `/v1/groups/{id}` | contacts:write | Rename or delete a group |
 | POST, DELETE | `/v1/groups/{id}/members` | contacts:write | Add or remove contacts in a group |
+
+A contact's `birthday` is the month and day as `MM-DD` (for example `"12-25"`), never the year. Send `null` to clear it. Birthday messages use it.
 
 Message statuses:
 
@@ -74,6 +93,38 @@ Message statuses:
 | `cancelled` | Cancelled before sending |
 
 Refunds follow the platform refund policy: rejected and route failures are refunded, handset failures are charged, and delivered messages are charged.
+
+### Verification codes (OTP)
+
+PHOTOASMS creates the code, sends it and checks it, so your system never stores codes.
+
+1. **Send:** `POST /v1/otp`
+
+   ```bash
+   curl -s "$API/v1/otp" -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+     -d '{"to":"0754123456","locale":"sw"}'
+   # {"id":"otp_…","to":"+255754123456","status":"pending","expires_at":"…","message_id":"…"}
+   ```
+
+   Optional fields: `digits` (4 to 8, default 6), `expires_in_minutes` (1 to 30, default 5), `sender_id`, `locale` (`en` or `sw`), and `message` for your own text. Your text must contain `{code}` once, may contain `{minutes}`, and must fit in 2 SMS.
+
+2. **Check:** `POST /v1/otp/verify` with the `id` and what the user typed.
+
+   ```bash
+   curl -s "$API/v1/otp/verify" -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+     -d '{"id":"otp_…","code":"482913"}'
+   # {"id":"otp_…","to":"+255754123456","verified":true,"reason":null,"attempts_left":0}
+   ```
+
+   A wrong code also answers HTTP 200, with `verified: false` and a `reason`: `incorrect`, `expired`, `too_many_attempts`, `already_used` or `replaced`. **Always check `verified`, not the HTTP status.** Also check that `to` is the number you expect.
+
+Rules:
+
+- A code works once and allows 5 attempts. A new code for the same number replaces the older one.
+- Wait 30 seconds before sending to the same number again (`otp_resend_wait`), up to 5 codes an hour (`otp_limit`). `details.retryAfterSeconds` says how long to wait.
+- Each code SMS costs the same as a normal SMS. Checking is free. A code still waiting when it expires is cancelled and refunded.
+- Numbers that opted out of your messages do not receive codes either.
+- With a test key no SMS arrives, so the answer includes the code as `test_code`.
 
 ## 4. Examples
 
@@ -110,8 +161,8 @@ import os, requests
 API = "https://api.photoasms.example.co.tz"
 H = {"Authorization": f"Bearer {os.environ['PHOTOASMS_KEY']}"}
 
-r = requests.post(f"{API}/v1/messages", headers={**H, "Idempotency-Key": "otp-77812"},
-                  json={"to": "+255754123456", "body": "Your code is 482913"}, timeout=15)
+r = requests.post(f"{API}/v1/messages", headers={**H, "Idempotency-Key": "order-77812"},
+                  json={"to": "+255754123456", "body": "Your order 77812 is ready."}, timeout=15)
 if r.status_code == 402:
     print("Top up your PHOTOASMS wallet")
 r.raise_for_status()
@@ -201,7 +252,7 @@ console.log(data.id, data.status);
 
 ## 6. Good practice
 
-- Use **transactional** only for messages the recipient expects (OTPs, receipts, reminders). Marketing must be **promotional**, so that quiet hours and opt-outs apply.
+- Use **transactional** only for messages the recipient expects (receipts, reminders, verification codes). Marketing must be **promotional**, so that quiet hours and opt-outs apply.
 - Keep only numbers that agreed to receive messages from you. Opted-out numbers are skipped automatically and are never charged.
 - Check `/v1/balance` before large sends. A bulk send holds the full cost up front and releases what is not used.
 - Store our message `id` with your own record, so delivery webhooks can be matched to it.

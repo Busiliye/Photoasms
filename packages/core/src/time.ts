@@ -40,3 +40,34 @@ export function nextAllowedSendTime(date: Date, q: QuietHours): Date {
   out.setUTCSeconds(0, 0);
   return out;
 }
+
+export interface RepeatRule {
+  frequency: 'daily' | 'weekly' | 'monthly';
+  /** 1 = Monday … 7 = Sunday (weekly) */
+  weekday?: number | null;
+  /** 1–31 (monthly); short months use their last day */
+  dayOfMonth?: number | null;
+  /** "HH:MM" in EAT */
+  sendTime: string;
+}
+
+/** First moment after `after` that matches the rule (EAT wall clock, returned as a UTC Date). */
+export function nextOccurrence(rule: RepeatRule, after: Date): Date {
+  const start = toEat(after);
+  const y = start.getUTCFullYear();
+  const m = start.getUTCMonth();
+  const at = (yy: number, mm: number, dd: number) => new Date(Date.UTC(yy, mm, dd) + (hm(rule.sendTime) - EAT_OFFSET_MINUTES) * 60_000);
+  if (rule.frequency === 'monthly') {
+    for (let i = 0; i < 3; i++) {
+      const last = new Date(Date.UTC(y, m + i + 1, 0)).getUTCDate();
+      const d = at(y, m + i, Math.min(rule.dayOfMonth ?? 1, last));
+      if (d > after) return d;
+    }
+  }
+  for (let i = 0; i < 9; i++) {
+    const d = at(y, m, start.getUTCDate() + i);
+    const weekday = toEat(d).getUTCDay() || 7;
+    if (d > after && (rule.frequency !== 'weekly' || weekday === (rule.weekday ?? 1))) return d;
+  }
+  throw new Error('No next occurrence');
+}

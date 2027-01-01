@@ -137,6 +137,10 @@ Acceptance tests (section 10) follow in their own table.
 | N PWA | done | `app/manifest.ts`, icons in `public/` |
 | O Help and support | done | `(public)/help`, `(public)/support`, `admin/tickets` |
 | P SEO | done | metadata, `sitemap.ts`, `robots.ts`, `public/og.png` |
+| Verification codes (added 2027-01-01) | done (mock) | `services/otp.ts`, `/v1/otp`, `/v1/otp/verify`; `test-int/otp.test.ts` |
+| Test API keys (added 2027-01-01) | done | `services/sandbox.ts`; `apps/api/test/integration/api.test.ts` |
+| Automatic messages (added 2027-01-01) | done (mock) | `services/automations.ts`, `app/automations`; `test-int/automations.test.ts`, `e2e/services.spec.ts` |
+| Ready-made texts (added 2027-01-01) | done | `core/templateLibrary.ts`, `components/TemplatePicker.tsx` |
 
 ## M10 hardening and operations (section 9)
 

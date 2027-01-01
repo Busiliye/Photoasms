@@ -43,3 +43,12 @@ Willy already has a verified ClickPesa merchant account, while AzamPay's sandbox
 
 ## B19. AzamPay main, ClickPesa backup (2026-12-31)
 Willy's choice. The server could not reach ClickPesa's API (blocked on their side), while AzamPay is reachable. `PAYMENT_BACKUP_PROVIDER` adds a backup that is used only when the main provider certainly never got the request: a connection failure before sending, or a failed login. A timeout, an HTTP error or a refusal is not retried with the backup, because a PIN prompt may already be on the customer's phone and a second one could charge them twice. The provider that took each payment is stored on the payment, and its callbacks (`/callbacks/payments/<code>`), status checks and refunds go to that provider.
+
+## B20. Verification codes (2027-01-01)
+Only a keyed hash of each code is stored. The SMS text is saved masked; the real text is kept encrypted only until the provider takes the message. Attempts are counted before the code is compared, so parallel guesses cannot pass the limit. Codes are billed as normal SMS and checking is free. Opted-out numbers do not get codes, because an opt-out covers every message from that account.
+
+## B21. Test keys refused by default (2027-01-01)
+A test key is refused by the shared tenant check, so a new feature is closed to test keys until someone adds a simulated version on purpose. Simulated messages live in their own table and never touch the wallet, contacts or a provider.
+
+## B22. Automatic messages run as normal campaigns (2027-01-01)
+Each due time creates one run, and each run at most one campaign (unique link in the database), so a restart cannot send twice. Price, balance, opt-out, quiet-hour and review rules are the campaign rules. A run found more than 6 hours late is skipped, because a late birthday wish is worse than none. Customers approve the cost when saving, so large automatic sends do not ask again.

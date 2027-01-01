@@ -53,7 +53,19 @@ const EXACT: Record<string, string> = {
   'Something went wrong. Please try again.': 'Hitilafu imetokea. Tafadhali jaribu tena.',
   'Combined figures use the latest admin exchange rate and are for reporting only.': 'Takwimu za pamoja zinatumia kiwango cha ubadilishaji cha karibuni na ni kwa ripoti tu.',
   'Set a USD→TZS exchange rate to see combined figures.': 'Weka kiwango cha ubadilishaji cha USD→TZS ili kuona takwimu za pamoja.',
+  'Birthday saved': 'Siku ya kuzaliwa imehifadhiwa',
+  'Automatic message deleted': 'Ujumbe wa kujirudia umefutwa',
+  'Automatic message paused': 'Ujumbe wa kujirudia umesitishwa',
+  'Automatic message resumed': 'Ujumbe wa kujirudia unaendelea',
   // Errors from shared services
+  'Enter the birthday as day/month, for example 25/12': 'Andika siku ya kuzaliwa kama siku/mwezi, mfano 25/12',
+  'Contact not found': 'Anwani haijapatikana',
+  'Automatic message not found': 'Ujumbe wa kujirudia haujapatikana',
+  'Choose a sending time': 'Chagua saa ya kutuma',
+  'Choose a day of the week': 'Chagua siku ya wiki',
+  'Choose a day of the month from 1 to 31': 'Chagua tarehe ya mwezi kati ya 1 na 31',
+  'Choose at least one group': 'Chagua angalau kundi moja',
+  'Replace every [BLANK] in the text before saving': 'Badilisha kila [NAFASI] kwenye ujumbe kabla ya kuhifadhi',
   'A group with this name exists': 'Kikundi chenye jina hili kipo tayari',
   'A reason is required': 'Sababu inahitajika',
   'Account suspended': 'Akaunti imesimamishwa',
@@ -152,6 +164,9 @@ const PATTERNS: [RegExp, (...g: string[]) => string][] = [
   [/^(\d+) contact\(s\) deleted$/, (n) => `Waasiliani ${n} wamefutwa`],
   [/^(\d+) contact\(s\) added to the group$/, (n) => `Waasiliani ${n} wameongezwa kwenye kikundi`],
   [/^(\d+) number\(s\) added to your opt-out list(?:, (\d+) invalid)?$/, (n, bad) => `Namba ${n} zimeongezwa kwenye orodha yako ya waliojiondoa${bad ? `, ${bad} si sahihi` : ''}`],
+  [/^Automatic message saved\. It reaches (\d+) people now and costs about (.+) each time\.$/, (n, c) => `Ujumbe wa kujirudia umehifadhiwa. Kwa sasa unafikia watu ${n} na unagharimu takriban ${c} kila mara.`],
+  [/^Automatic message saved\. (\d+) contacts have a birthday saved\.$/, (n) => `Ujumbe wa kujirudia umehifadhiwa. Anwani ${n} zina siku ya kuzaliwa.`],
+  [/^Promotional messages cannot be sent between (\S+) and (\S+)\. Choose another time\.$/, (a, b) => `Jumbe za matangazo hazitumwi kati ya ${a} na ${b}. Chagua saa nyingine.`],
   [/^(.+) saved$/, (k) => `${k} imehifadhiwa`],
   [/^Bank transfer (\S+) recorded\. Our finance team will confirm it\.$/, (r) => `Uhamisho wa benki ${r} umerekodiwa. Timu yetu ya fedha itauthibitisha.`],
   [/^Payment request (\S+) sent\. Approve it on your phone; your balance updates when the payment is confirmed\.$/, (r) => `Ombi la malipo ${r} limetumwa. Liidhinishe kwenye simu yako; salio litasasishwa malipo yakithibitishwa.`],
@@ -178,6 +193,7 @@ const ENTITY: Record<string, string> = {
 
 /** Status and enum values shown in badges and tables. */
 export const STATUS: Record<string, string> = {
+  started: 'inaanza', no_recipients: 'hakuna wapokeaji', skipped: 'imerukwa', test: 'majaribio',
   active: 'hai', review: 'inakaguliwa', suspended: 'imesimamishwa',
   owner: 'mmiliki', manager: 'meneja', agent: 'wakala',
   support: 'msaada', finance: 'fedha', super_admin: 'msimamizi mkuu',

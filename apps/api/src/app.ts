@@ -63,9 +63,9 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
       openapi: '3.0.3',
       info: { title: 'PHOTOASMS SMS API', version: '1.0.0', description: 'Send SMS in Tanzania, check delivery and manage contacts. Authenticate with `Authorization: Bearer <API key>`. Amounts are strings in the wallet currency; `amountMicros` is the exact value (1 unit = 1,000,000 micros).' },
       servers: [{ url: opts.ctx.config.apiUrl }],
-      components: { securitySchemes: { bearer: { type: 'http', scheme: 'bearer', description: 'API key: pa_live_xxxxxxxx_xxxx' } } },
+      components: { securitySchemes: { bearer: { type: 'http', scheme: 'bearer', description: 'API key: pa_live_xxxxxxxx_xxxx. Free test keys (pa_test_...) simulate sending.' } } },
       security: [{ bearer: [] }],
-      tags: [{ name: 'Messages' }, { name: 'Account' }, { name: 'Contacts' }, { name: 'Groups' }],
+      tags: [{ name: 'Messages' }, { name: 'Verification' }, { name: 'Account' }, { name: 'Contacts' }, { name: 'Groups' }],
     },
   });
   await app.register(swaggerUi, { routePrefix: '/v1/docs', uiConfig: { docExpansion: 'list', deepLinking: true } });

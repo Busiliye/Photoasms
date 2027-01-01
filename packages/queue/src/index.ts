@@ -4,7 +4,7 @@ import type { FailedJob, JobName, JobOptions, JobQueue, QueueInspector, QueueSta
 
 /** Queue names: one BullMQ queue per kind of work so a slow queue never blocks the others. */
 export const QUEUES = {
-  campaigns: ['campaign.expand', 'campaigns.scheduled'],
+  campaigns: ['campaign.expand', 'campaigns.scheduled', 'automations.run'],
   send: ['message.send'],
   dlr: ['dlr.process', 'messages.expire'],
   webhooks: ['webhook.deliver'],

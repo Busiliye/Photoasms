@@ -1,5 +1,5 @@
 import type { AccountRole, StaffRole } from '@photoasms/db';
-import { forbidden, unauthorized } from './errors';
+import { AppError, forbidden, unauthorized } from './errors';
 import type { Actor } from './audit';
 
 /** Who is calling. Built from a session (web) or an API key (API). Every service takes one. */
@@ -11,6 +11,8 @@ export interface Principal {
   sessionId?: string;
   apiKeyId?: string;
   scopes?: string[];
+  /** A test API key: it only reaches the sandbox (see sandbox.ts). */
+  testMode?: boolean;
   /** Staff viewing a customer account: read-only. */
   impersonatorId?: string | null;
   ip?: string | null;
@@ -20,9 +22,13 @@ export function actorOf(p: Principal): Actor {
   return { userId: p.impersonatorId ?? p.userId, type: p.apiKeyId ? 'api' : p.staffRole ? 'staff' : 'user', accountId: p.accountId, ip: p.ip };
 }
 
-/** Returns the caller's account id. Every tenant query filters by this value. */
+/**
+ * Returns the caller's account id. Every tenant query filters by this value.
+ * Test keys are refused here, so they fail closed everywhere except in the sandbox functions.
+ */
 export function tenant(p: Principal): string {
   if (!p.accountId) throw unauthorized('No customer account selected');
+  if (p.testMode) throw new AppError('test_key_not_allowed', 'Test keys only work with sending, verification codes, balance and prices. Use a live key here.', 403);
   return p.accountId;
 }
 

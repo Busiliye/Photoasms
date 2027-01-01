@@ -9,6 +9,7 @@ export type JobName =
   | 'payments.reconcile'
   | 'messages.expire'
   | 'campaigns.scheduled'
+  | 'automations.run'
   | 'alerts.check'
   | 'reports.monthlyInvoices'
   | 'contacts.import'

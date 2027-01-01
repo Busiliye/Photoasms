@@ -22,11 +22,16 @@ export default async function Developers({ searchParams }: { searchParams: Promi
       {secret && <p role="status" className="mb-4 break-all rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 font-mono text-sm" data-testid="one-time-secret">{secret}</p>}
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title={L('API keys', 'Funguo za API')}>
-          <Table head={[L('Name', 'Jina'), L('Key', 'Ufunguo'), L('Permissions', 'Ruhusa'), L('Last used', 'Ilitumika mwisho'), '']} rows={keys.map((k) => [k.name, <code key="p">…{k.prefix}</code>, k.scopes.join(', '), when(k.lastUsedAt), k.revokedAt ? <Badge key="r">revoked</Badge> : <form key="f" action={revokeKeyAction}><input type="hidden" name="id" value={k.id} /><button className="text-sm text-bad underline">{L('Revoke', 'Batilisha')}</button></form>])} empty={L('No API keys yet.', 'Bado hakuna funguo za API.')} />
+          <Table head={[L('Name', 'Jina'), L('Key', 'Ufunguo'), L('Permissions', 'Ruhusa'), L('Last used', 'Ilitumika mwisho'), '']} rows={keys.map((k) => [<span key="n">{k.name} {k.testMode && <Badge>test</Badge>}</span>, <code key="p">…{k.prefix}</code>, k.scopes.join(', '), when(k.lastUsedAt), k.revokedAt ? <Badge key="r">revoked</Badge> : <form key="f" action={revokeKeyAction}><input type="hidden" name="id" value={k.id} /><button className="text-sm text-bad underline">{L('Revoke', 'Batilisha')}</button></form>])} empty={L('No API keys yet.', 'Bado hakuna funguo za API.')} />
           {p.role === 'owner' && (
             <form action={createKeyAction} className="mt-4 space-y-3 border-t border-line pt-4">
               <Field label={L('Key name', 'Jina la ufunguo')} name="name" required placeholder={L('Website orders', 'Oda za tovuti')} />
-              <fieldset className="text-sm"><legend className="mb-1 font-medium">{L('Permissions', 'Ruhusa')}</legend>{apiKeys.API_SCOPES.map((s) => <label key={s} className="mr-3 inline-flex items-center gap-1"><input type="checkbox" name="scopes" value={s} defaultChecked={s.startsWith('messages')} /> {s}</label>)}</fieldset>
+              <fieldset className="space-y-1 text-sm">
+                <legend className="mb-1 font-medium">{L('Key type', 'Aina ya ufunguo')}</legend>
+                <label className="flex gap-2"><input type="radio" name="mode" value="test" /> <span>{L('Test: free, nothing is sent to phones', 'Majaribio: bure, hakuna kinachotumwa kwa simu')}</span></label>
+                <label className="flex gap-2"><input type="radio" name="mode" value="live" defaultChecked /> <span>{L('Live: sends real SMS and uses your balance', 'Halisi: inatuma SMS halisi na kutumia salio lako')}</span></label>
+              </fieldset>
+              <fieldset className="text-sm"><legend className="mb-1 font-medium">{L('Permissions (live keys)', 'Ruhusa (funguo halisi)')}</legend>{apiKeys.API_SCOPES.map((s) => <label key={s} className="mr-3 inline-flex items-center gap-1"><input type="checkbox" name="scopes" value={s} defaultChecked={s.startsWith('messages')} /> {s}</label>)}</fieldset>
               <Button>{L('Create key', 'Unda ufunguo')}</Button>
             </form>
           )}
@@ -60,6 +65,20 @@ export default async function Developers({ searchParams }: { searchParams: Promi
   -H "Idempotency-Key: order-1001" \\
   -H "Content-Type: application/json" \\
   -d '{"to":"0754123456","body":"Your order 1001 is ready."}'`}</pre>
+      </Card>
+      <Card title={L('Verify phone numbers (OTP)', 'Thibitisha namba za simu (OTP)')} className="mt-4">
+        <p className="mb-2 text-sm text-muted">{L('We create the code, send it and check it. You pay only for the SMS. With a test key the answer includes test_code, so you can try the whole flow for free.', 'Tunatengeneza msimbo, tunautuma na kuukagua. Unalipia SMS tu. Ukitumia ufunguo wa majaribio, jibu lina test_code, hivyo unaweza kujaribu hatua zote bure.')}</p>
+        <pre className="overflow-x-auto rounded-lg bg-slate-900 p-3 text-xs text-slate-100">{`# 1. ${L('Send a code', 'Tuma msimbo')}
+curl -X POST ${apiUrl}/v1/otp \\
+  -H "Authorization: Bearer pa_test_xxxxxxxx_..." \\
+  -H "Content-Type: application/json" \\
+  -d '{"to":"0754123456","locale":"sw"}'
+
+# 2. ${L('Check what the user typed', 'Kagua alichoandika mtumiaji')}
+curl -X POST ${apiUrl}/v1/otp/verify \\
+  -H "Authorization: Bearer pa_test_xxxxxxxx_..." \\
+  -H "Content-Type: application/json" \\
+  -d '{"id":"otp_...","code":"123456"}'`}</pre>
       </Card>
     </>
   );

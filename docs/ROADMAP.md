@@ -21,7 +21,7 @@ Not built yet. The current design leaves room for each item, and the notes say w
 3. **Card payments.** Add a `PaymentProvider` adapter for a card processor.
 4. **A/B tests.** Split a campaign into variants and compare delivery and replies.
 5. **Short links with click tracking.** The opt-out link service (`/o/<code>`) is the starting point.
-6. **Automations.** Fee and appointment reminders, birthday messages, and drip sequences on a schedule.
+6. **More automations.** Birthday messages and repeating group reminders were built on 2027-01-01 (`packages/services/src/automations.ts`). Next: reminders from a date saved on each contact (appointment, fee due date) and drip sequences.
 7. **Integrations.** Google Sheets, WooCommerce and Shopify, through the public API and webhooks.
 8. **Reseller and white-label.** Sub-accounts with their own pricing and branding.
 9. **SMPP** for high-volume customers and upstreams.

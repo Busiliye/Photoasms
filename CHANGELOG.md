@@ -3,6 +3,14 @@
 All notable changes. Dates are in East Africa Time.
 
 
+## 2027-01-01 (new services)
+- Verification codes (OTP) in the API: `POST /v1/otp` creates and sends a code, `POST /v1/otp/verify` checks it. Codes are never stored readable, work once, allow 5 attempts, and are cancelled and refunded if still waiting when they expire.
+- Free test API keys (`pa_test_`): simulated sending with no SMS and no charge. They cannot reach live contacts, wallet or messages.
+- Automatic messages: birthday greetings and daily, weekly or monthly reminders to groups, with pause, resume, history and a failure email to the owner.
+- Birthdays on contacts (day and month only): add, import, export, API.
+- 26 original ready-made texts in English and Kiswahili for schools, shops, churches, SACCOs, clinics and greetings. The composer warns about unfilled `[BLANKS]`.
+- New migration `20270101090000_otp_sandbox_automations` (only adds tables and columns).
+
 ## 2026-12-31
 - Security review (docs/SECURITY_REVIEW_2026-12-31.md): patched vulnerable dependencies (0 known left), API rate limits per IP, unconfirmed emails can no longer log in or block sign-ups, stronger webhook address checks, first-run admin password removed from .env after setup, constant-time metrics token, safer exports. 3 new tests.
 - Backup payment provider (`PAYMENT_BACKUP_PROVIDER`): AzamPay main, ClickPesa backup. The backup is tried only when the main provider certainly never received the request (connection or login failure), so a customer is never charged twice. Each payment records the provider that took it; callbacks, status checks and refunds go to that provider. `connect-azampay.sh` makes saved ClickPesa keys the backup; `connect-clickpesa.sh backup` adds ClickPesa as backup. 7 new tests.

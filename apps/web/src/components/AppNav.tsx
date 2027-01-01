@@ -1,6 +1,6 @@
 'use client';
 import {
-  Activity, BarChart3, BadgeCheck, Code2, FileText, Gauge, Home, LifeBuoy, Megaphone, MessageSquare, MoreHorizontal,
+  Activity, BarChart3, BadgeCheck, CalendarClock, Code2, FileText, Gauge, Home, LifeBuoy, Megaphone, MessageSquare, MoreHorizontal,
   Loader2, Receipt, Send, Settings, ShieldCheck, Tags, Ticket, Users, Wallet, type LucideIcon,
 } from 'lucide-react';
 import * as Dialog from '@radix-ui/react-dialog';
@@ -9,7 +9,7 @@ import { useState } from 'react';
 import { usePathname } from 'next/navigation';
 
 const ICONS: Record<string, LucideIcon> = {
-  home: Home, send: Send, campaigns: Megaphone, messages: MessageSquare, contacts: Users, senders: BadgeCheck, wallet: Wallet,
+  home: Home, send: Send, campaigns: Megaphone, automations: CalendarClock, messages: MessageSquare, contacts: Users, senders: BadgeCheck, wallet: Wallet,
   reports: BarChart3, developers: Code2, settings: Settings, customers: Users, payments: Receipt, finance: Gauge, review: ShieldCheck,
   pricing: Tags, content: FileText, tickets: Ticket, audit: FileText, health: Activity, staff: LifeBuoy,
 };
